@@ -1,0 +1,9 @@
+# Asset credits
+
+- **Thin Zombie (Awake Zombie Asset)** by Rosswet Mobile, submitted by dogchicken. The Watcher uses the original mesh, texture, and run and walk cycles, rescaled and converted to GLB. [Source](https://opengameart.org/content/thin-zombie-awake-zombie-asset) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- **Horror Monster** by EmoPreben. The Crawler uses the original mesh, rig, and textures with new walk and run animations. [Source](https://opengameart.org/content/horror-monster-0) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Horror Sci-Fi 3D Map Kit** by Rosswet Mobile, submitted by dogchicken. `station-panel.jpg` is cropped and resized from `tun2.png`. [Source](https://opengameart.org/content/horror-sci-fi-3d-map-kit) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- **Monster Scream** by SneidXK. Edited to a short mono clip for the Watcher. [Source](https://opengameart.org/content/monster-scream) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- **80 CC0 Creature SFX** by rubberduck. `scream_02.ogg` is used as the Crawler's scream. [Source](https://opengameart.org/content/80-cc0-creature-sfx) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Ambient Horror** by techiew. [Source](https://opengameart.org/content/ambient-horror) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Footsteps on Different Surfaces** by congusbongus. Tile sample 2 is derived from **footstep-concrete.wav** by swuing and **Squeaky footstep.wav** by ceberation. [Source](https://opengameart.org/content/footsteps-on-different-surfaces) · [swuing recording](https://www.freesound.org/people/swuing/sounds/38873/) · [ceberation recording](https://freesound.org/people/ceberation/sounds/235524/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
