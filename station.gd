@@ -1,6 +1,8 @@
 extends Node3D
 
 const CELL := 3.2
+const WALL_THICKNESS := 0.25
+const CONTROL_DEPTH := 0.17
 const LANES := [
 	"###################",
 	"#S....#.....#....X#",
@@ -37,11 +39,16 @@ func _ready() -> void:
 	world.environment = sky
 	add_child(world)
 
-	architecture.wall = textured(Color("#555b57"), Vector2(4, 4))
+	var concrete := material(Color("#a3aeaf"))
+	concrete.albedo_texture = preload("res://assets/station-concrete.jpg")
+	concrete.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	concrete.uv1_scale = Vector3.ONE / 4.0
+	concrete.uv1_triplanar = true
+	concrete.uv1_world_triplanar = true
+	architecture.wall = concrete
 	architecture.floor = textured(Color("#3a4040"), Vector2(6, 6))
 	architecture.ceiling = textured(Color("#272c2d"), Vector2(4, 4))
 	architecture.trim = material(Color("#242a2c"))
-	architecture.stripe = material(Color("#574730"))
 	architecture.pipe = material(Color("#36383a"))
 	architecture.sign = material(Color("#161c1f"))
 	architecture.access_panel = material(Color("#92958a"))
@@ -61,10 +68,13 @@ func _ready() -> void:
 			box(self, spot + Vector3.DOWN * 0.16, Vector3(CELL, 0.30, CELL), architecture.floor, true)
 			box(self, spot + Vector3.UP * 3.02, Vector3(CELL, 0.20, CELL), architecture.ceiling, true)
 			for offset: Vector2i in MOVES:
-				if not walkable(cell + offset) and not (symbol == "X" and offset == Vector2i.UP):
-					add_wall(spot, offset)
-					if (x * 7 + z * 3 + offset.x * 2 + offset.y) % 13 == 0:
-						add_access_panel(spot, offset)
+				if not has_wall(cell, offset):
+					continue
+				var tangent := Vector2i(-offset.y, offset.x)
+				if not has_wall(cell - tangent, offset):
+					add_wall_run(cell, offset, tangent)
+				if (x * 7 + z * 3 + offset.x * 2 + offset.y) % 13 == 0:
+					add_access_panel(spot, offset)
 			if random.randf() < 0.21:
 				box(self, spot + Vector3(0, 2.8, 0), Vector3(CELL, 0.11, 0.15), architecture.pipe)
 				box(self, spot + Vector3(0, 2.67, -0.22), Vector3(CELL, 0.09, 0.10), architecture.pipe)
@@ -81,8 +91,8 @@ func _ready() -> void:
 	fixture(at(Vector2i(5, 1)), Color("#983b35"), 0.39)
 	fixture(at(locations.K), Color("#a07645"), 0.59)
 	make_object("K", Color("#eaa653"), Vector3(0, 0.88, -0.65))
-	make_object("B", Color("#cc4134"), Vector3(0, 1.03, -0.68))
-	make_object("X", Color("#b9473d"), Vector3(0, 1.05, 0.45))
+	make_wall_control("B", Color("#cc4134"), Vector2i.UP)
+	make_wall_control("X", Color("#b9473d"), Vector2i.RIGHT, 0.45)
 	add_gate()
 	add_street()
 
@@ -106,14 +116,24 @@ func add_street() -> void:
 	add_child(lamp)
 
 
-func add_wall(spot: Vector3, offset: Vector2i) -> void:
-	var direction := Vector3(offset.x, 0, offset.y)
-	var sizes := Vector3(0.25, 2.96, CELL + 0.01) if offset.x else Vector3(CELL + 0.01, 2.96, 0.25)
-	var edge := spot + direction * (CELL / 2.0)
-	box(self, edge + Vector3.UP * 1.43, sizes, architecture.wall, true)
-	var trim := Vector3(sizes.x + 0.055, 0.14, sizes.z + 0.055)
-	box(self, edge + Vector3.UP * 0.11, trim, architecture.trim)
-	box(self, edge + Vector3.UP * 1.18, trim * Vector3(0.96, 0.27, 0.96), architecture.stripe)
+func has_wall(cell: Vector2i, offset: Vector2i) -> bool:
+	return (
+		walkable(cell)
+		and not walkable(cell + offset)
+		and not (LANES[cell.y][cell.x] == "X" and offset == Vector2i.UP)
+	)
+
+
+func add_wall_run(start: Vector2i, offset: Vector2i, tangent: Vector2i) -> void:
+	var cells := 1
+	while has_wall(start + tangent * cells, offset):
+		cells += 1
+	var length := CELL * cells
+	var center := (at(start) + at(start + tangent * (cells - 1))) * 0.5
+	center += Vector3(offset.x, 0, offset.y) * (CELL * 0.5)
+	center.y = 1.43
+	var size := Vector3(WALL_THICKNESS, 2.96, length) if offset.x else Vector3(length, 2.96, WALL_THICKNESS)
+	box(self, center, size, architecture.wall, true)
 
 
 func add_access_panel(spot: Vector3, offset: Vector2i) -> void:
@@ -160,7 +180,16 @@ func make_sign(caption: String, spot: Vector3, angle: float, color: Color) -> vo
 	label.text = caption
 
 
-func make_object(id: String, color: Color, offset: Vector3) -> void:
+func make_wall_control(id: String, color: Color, wall: Vector2i, along_wall := 0.0) -> void:
+	var direction := Vector3(wall.x, 0, wall.y)
+	var tangent := Vector3(-wall.y, 0, wall.x)
+	var inset := (CELL - WALL_THICKNESS - CONTROL_DEPTH) * 0.5
+	var offset := direction * inset + tangent * along_wall + Vector3.UP * 1.05
+	var control := make_object(id, color, offset)
+	control.rotation.y = atan2(-direction.x, -direction.z)
+
+
+func make_object(id: String, color: Color, offset: Vector3) -> Node3D:
 	var marker := Node3D.new()
 	marker.position = at(locations[id]) + offset
 	add_child(marker)
@@ -169,7 +198,7 @@ func make_object(id: String, color: Color, offset: Vector3) -> void:
 		box(marker, Vector3(0, -0.46, 0), Vector3(0.83, 0.86, 0.48), architecture.trim, true)
 		box(marker, Vector3.ZERO, Vector3(0.28, 0.055, 0.18), material(color, 0.55))
 	else:
-		box(marker, Vector3.ZERO, Vector3(0.48, 0.64, 0.17), architecture.trim)
+		box(marker, Vector3.ZERO, Vector3(0.48, 0.64, CONTROL_DEPTH), architecture.trim)
 		box(marker, Vector3(0, 0.16, 0.101), Vector3(0.16, 0.065, 0.022), material(color, 0.55))
 		box(marker, Vector3(0, -0.08, 0.105), Vector3(0.09, 0.18, 0.035), architecture.pipe)
 	var light := OmniLight3D.new()
@@ -178,6 +207,7 @@ func make_object(id: String, color: Color, offset: Vector3) -> void:
 	light.light_energy = 0.68
 	light.omni_range = 2.1
 	marker.add_child(light)
+	return marker
 
 
 func add_gate() -> void:
