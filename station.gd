@@ -20,15 +20,35 @@ const LANES := [
 	"#.......T.........#",
 	"###################",
 ]
+const ANNEX_LANES := [
+	"###############",
+	"#S.P....#....X#",
+	"###.###.#.###.#",
+	"#...#...#C#...#",
+	"#.###.###.#.#.#",
+	"#..M#.....#.#.#",
+	"###.#######.#.#",
+	"#...#.......#.#",
+	"#.#.#.#######.#",
+	"#.#.....N.....#",
+	"###############",
+]
+const WALL_SHADOW_INSET := 0.10
 const MOVES := [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 
+var stage := 1
+var lanes := LANES
 var locations := {}
 var architecture := {}
 var markers := {}
 var gate: StaticBody3D
+var batteries: Array[Node3D] = []
+var pistol_pickup: Node3D
+var ammo_pickups: Array[Node3D] = []
 
 
 func _ready() -> void:
+	lanes = LANES if stage == 1 else ANNEX_LANES
 	var sky := Environment.new()
 	sky.background_mode = Environment.BG_COLOR
 	sky.background_color = Color("#060910")
@@ -56,12 +76,12 @@ func _ready() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 751
 
-	for z in LANES.size():
-		for x in LANES[z].length():
+	for z in lanes.size():
+		for x in lanes[z].length():
 			var cell := Vector2i(x, z)
 			if not walkable(cell):
 				continue
-			var symbol: String = LANES[z][x]
+			var symbol: String = lanes[z][x]
 			if symbol != ".":
 				locations[symbol] = cell
 			var spot := at(cell)
@@ -81,6 +101,15 @@ func _ready() -> void:
 			if (x * 3 + z * 5) % 17 == 0:
 				fixture(spot, Color("#7196ae"), 0.24)
 
+	if stage == 1:
+		add_station_objectives()
+	else:
+		add_annex_objectives()
+	add_gate()
+	add_street()
+
+
+func add_station_objectives() -> void:
 	make_sign("EXT.    NORTH STREET", at(locations.X) + Vector3(0, 2.38, -1.43), 0.0, Color("#84b2a1"))
 	make_sign("LARCH STREET / LINE 04", at(locations.S) + Vector3(0, 2.36, -1.43), 0.0, Color("#9eb6b7"))
 	make_sign("LOST PROPERTY", at(locations.K) + Vector3(0, 2.38, -1.43), 0.0, Color("#c0ab82"))
@@ -93,8 +122,62 @@ func _ready() -> void:
 	make_object("K", Color("#eaa653"), Vector3(0, 0.88, -0.65))
 	make_wall_control("B", Color("#cc4134"), Vector2i.UP)
 	make_wall_control("X", Color("#b9473d"), Vector2i.RIGHT, 0.45)
-	add_gate()
-	add_street()
+	for cell in [
+		Vector2i(1, 4), Vector2i(3, 7), Vector2i(2, 9), Vector2i(3, 11),
+		Vector2i(7, 13), Vector2i(12, 13), Vector2i(13, 11), Vector2i(16, 13),
+		Vector2i(17, 8), Vector2i(17, 4), Vector2i(5, 5), Vector2i(11, 3),
+	]:
+		add_battery(cell)
+
+
+func add_annex_objectives() -> void:
+	make_sign("SERVICE ANNEX", at(locations.S) + Vector3(0, 2.36, -1.43), 0.0, Color("#9eb6b7"))
+	make_sign("EQUIPMENT LOCKER", at(locations.P) + Vector3(0, 2.36, -1.43), 0.0, Color("#b8af98"))
+	make_sign("EXIT / ALLEY", at(locations.X) + Vector3(0, 2.38, -1.43), 0.0, Color("#84b2a1"))
+	make_wall_control("X", Color("#73bd8d"), Vector2i.RIGHT, 0.45)
+	fixture(at(locations.S), Color("#8598b5"), 0.47)
+	fixture(at(locations.X), Color("#73bd8d"), 0.67)
+	pistol_pickup = add_supply_stand(locations.P, Color("#9bafbc"))
+	var pistol := (load("res://assets/pistol.glb") as PackedScene).instantiate() as Node3D
+	pistol.position.y = 0.035
+	pistol.rotation = Vector3(0, PI * 0.19, PI * 0.5)
+	pistol_pickup.add_child(pistol)
+	for cell: Vector2i in [locations.M, locations.N]:
+		var pickup := add_supply_stand(cell, Color("#a69d6e"))
+		ammo_pickups.append(pickup)
+		box(pickup, Vector3.ZERO, Vector3(0.19, 0.051, 0.13), material(Color("#59563b")))
+		for index in 3:
+			box(pickup, Vector3(-0.049 + index * 0.049, 0.028, 0), Vector3(0.018, 0.014, 0.082), material(Color("#b19a4f")))
+	for cell in [Vector2i(7, 3), Vector2i(4, 9), Vector2i(11, 5)]:
+		add_battery(cell)
+
+
+func add_battery(cell: Vector2i) -> void:
+	var pickup := add_supply_stand(cell, Color("#d9a25d"))
+	batteries.append(pickup)
+	box(pickup, Vector3.ZERO, Vector3(0.23, 0.053, 0.12), material(Color("#57534b")))
+	box(pickup, Vector3(0, 0.028, 0), Vector3(0.15, 0.009, 0.10), material(Color("#c68d4d"), 0.30))
+
+
+func add_supply_stand(cell: Vector2i, color: Color) -> Node3D:
+	var pickup := Node3D.new()
+	var wall_side := Vector2i.ZERO
+	for side: Vector2i in MOVES:
+		if has_wall(cell, side):
+			wall_side = side
+			break
+	var shelf := at(cell) + Vector3(wall_side.x, 0, wall_side.y) * 1.18
+	pickup.position = shelf + Vector3.UP * 0.79
+	add_child(pickup)
+	box(self, shelf + Vector3.UP * 0.72, Vector3(0.32, 0.08, 0.32), architecture.trim)
+	box(self, shelf + Vector3.UP * 0.34, Vector3(0.16, 0.68, 0.16), architecture.trim)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 0.18, 0)
+	lamp.light_color = color
+	lamp.light_energy = 0.38
+	lamp.omni_range = 1.65
+	pickup.add_child(lamp)
+	return pickup
 
 
 func add_street() -> void:
@@ -120,7 +203,7 @@ func has_wall(cell: Vector2i, offset: Vector2i) -> bool:
 	return (
 		walkable(cell)
 		and not walkable(cell + offset)
-		and not (LANES[cell.y][cell.x] == "X" and offset == Vector2i.UP)
+		and not (lanes[cell.y][cell.x] == "X" and offset == Vector2i.UP)
 	)
 
 
@@ -133,7 +216,14 @@ func add_wall_run(start: Vector2i, offset: Vector2i, tangent: Vector2i) -> void:
 	center += Vector3(offset.x, 0, offset.y) * (CELL * 0.5)
 	center.y = 1.43
 	var size := Vector3(WALL_THICKNESS, 2.96, length) if offset.x else Vector3(length, 2.96, WALL_THICKNESS)
-	box(self, center, size, architecture.wall, true)
+	var wall := box(self, center, size, architecture.wall, true)
+	# Offset the caster into the solid wall so its lit face never competes with its own shadow depth.
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var caster := MeshInstance3D.new()
+	caster.mesh = wall.mesh
+	caster.position = Vector3(offset.x, 0, offset.y) * WALL_SHADOW_INSET
+	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	wall.add_child(caster)
 
 
 func add_access_panel(spot: Vector3, offset: Vector2i) -> void:
@@ -245,7 +335,7 @@ func restore_power() -> void:
 
 
 func walkable(cell: Vector2i) -> bool:
-	return cell.y >= 0 and cell.y < LANES.size() and cell.x >= 0 and cell.x < LANES[0].length() and LANES[cell.y][cell.x] != "#"
+	return cell.y >= 0 and cell.y < lanes.size() and cell.x >= 0 and cell.x < lanes[0].length() and lanes[cell.y][cell.x] != "#"
 
 
 func at(cell: Vector2i) -> Vector3:

@@ -3,22 +3,19 @@ extends Node3D
 const Station := preload("res://station.gd")
 const Player := preload("res://player.gd")
 const Stalker := preload("res://stalker.gd")
-const HUD := preload("res://hud.gd")
 
 var station := Station.new()
 var player := Player.new()
-var hud := HUD.new()
 var creatures: Array[Stalker] = []
 var ambience := AudioStreamPlayer.new()
 var steps := AudioStreamPlayer.new()
-var mode := "title"
+var mode := "play"
 var has_card := false
 var powered := false
 var gate_open := false
 var health := 3
-var notice := ""
-var notice_time := 0.0
 var last_footstep := 0
+var interaction_requested := false
 
 
 func _ready() -> void:
@@ -28,12 +25,7 @@ func _ready() -> void:
 	add_child(player)
 	player.take_hit.connect(on_hit)
 
-	spawn_creature("A", [Vector2i(1, 11), Vector2i(5, 9), Vector2i(7, 11)], 0)
-	spawn_creature("T", [Vector2i(9, 13), Vector2i(13, 11), Vector2i(17, 7)], 1)
-	var interface := CanvasLayer.new()
-	add_child(interface)
-	interface.add_child(hud)
-	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	spawn_station_creatures()
 
 	ambience.stream = load("res://assets/station-ambience.ogg")
 	ambience.volume_db = -16.0
@@ -43,16 +35,55 @@ func _ready() -> void:
 	steps.stream = load("res://assets/footstep.ogg")
 	steps.volume_db = -19.0
 	add_child(steps)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	set_mode("play")
 
 
-func spawn_creature(id: String, route: Array[Vector2i], variant: int) -> void:
+func spawn_station_creatures() -> void:
+	spawn_creature(station.locations.A, [Vector2i(1, 11), Vector2i(5, 9), Vector2i(7, 11)], 0)
+	spawn_creature(station.locations.T, [Vector2i(9, 13), Vector2i(13, 11), Vector2i(17, 7)], 1)
+	spawn_creature(
+		Vector2i(3, 8), [Vector2i(1, 7), Vector2i(1, 3), Vector2i(5, 5), Vector2i(3, 7), Vector2i(1, 11)],
+		Stalker.CEILING_ZOMBIE, PI
+	)
+	spawn_creature(
+		Vector2i(17, 7), [Vector2i(17, 3), Vector2i(13, 1), Vector2i(15, 5), Vector2i(13, 11), Vector2i(12, 13)],
+		Stalker.CEILING_ZOMBIE
+	)
+
+
+func enter_annex() -> void:
+	for creature in creatures:
+		remove_child(creature)
+		creature.queue_free()
+	creatures.clear()
+	remove_child(station)
+	station.queue_free()
+	station = Station.new()
+	station.stage = 2
+	add_child(station)
+	player.position = station.at(station.locations.S)
+	player.rotation.y = -PI * 0.5
+	player.camera.rotation = Vector3.ZERO
+	player.velocity = Vector3.ZERO
+	if player.pocket.raised:
+		player.pocket.toggle()
+	powered = true
+	gate_open = false
+	spawn_creature(station.locations.C, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(3, 3)], 1)
+	creatures[0].active = true
+	creatures[0].show()
+	set_mode("play")
+
+
+func spawn_creature(cell: Vector2i, route: Array[Vector2i], variant: int, facing := 0.0) -> void:
 	var creature := Stalker.new()
 	creature.station = station
 	creature.route = route
 	creature.variant = variant
-	creature.position = station.at(station.locations[id])
-	creature.hide()
+	creature.position = station.at(cell)
+	creature.rotation.y = facing
+	if variant != Stalker.CEILING_ZOMBIE:
+		creature.hide()
 	add_child(creature)
 	creatures.append(creature)
 
@@ -60,13 +91,16 @@ func spawn_creature(id: String, route: Array[Vector2i], variant: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and mode == "play":
 		player.look(event.screen_relative)
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and mode == "title":
-		set_mode("play")
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if mode == "pause":
+			set_mode("play")
+		elif mode == "play":
+			interaction_requested = true
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.physical_keycode == KEY_ENTER:
 		match mode:
-			"title", "pause":
+			"pause":
 				set_mode("play")
 			"dead", "won":
 				get_tree().reload_current_scene()
@@ -77,24 +111,36 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_F:
 			player.torch_on = not player.torch_on
-		KEY_TAB:
-			player.map_open = not player.map_open
 		KEY_E:
-			interact()
+			player.pocket.toggle()
+		KEY_R:
+			player.replace_battery()
+		KEY_1:
+			player.loadout.select(Player.Loadout.KNIFE)
+		KEY_2:
+			player.loadout.select(Player.Loadout.PISTOL)
+		KEY_G:
+			player.loadout.reload()
 
 
 func _physics_process(delta: float) -> void:
 	if mode != "play":
 		return
-	var active_danger := false
+	if interaction_requested:
+		interaction_requested = false
+		if not player.pocket.raised and not interact():
+			attack()
+	if gate_open and player.position.z < station.at(station.locations.X).z - 1.8:
+		if station.stage == 1:
+			set_mode("transition")
+			enter_annex.call_deferred()
+		else:
+			set_mode("won")
+		return
 	for creature in creatures:
 		creature.hunt(player, delta)
-		active_danger = active_danger or creature.chasing
-	hud.danger = active_danger
-	if gate_open and player.position.z < station.at(station.locations.X).z - 1.8:
-		for creature in creatures:
-			creature.voice.stop()
-		set_mode("won")
+		if mode != "play":
+			return
 	var footstep := floori(player.step_phase / PI)
 	if footstep != last_footstep:
 		last_footstep = footstep
@@ -102,76 +148,83 @@ func _physics_process(delta: float) -> void:
 			steps.volume_db = -15.0 if player.sprinting else -22.0
 			steps.pitch_scale = 0.90 + float(footstep % 4) * 0.07
 			steps.play()
-	notice_time = maxf(0.0, notice_time - delta)
 
 
 func _process(_delta: float) -> void:
-	hud.mode = mode
-	hud.objective = objective()
-	hud.prompt = interaction_prompt() if mode == "play" else ""
-	hud.message = notice if notice_time > 0.0 else ""
-	hud.battery = player.battery / 84.0
-	hud.stamina = player.stamina
-	hud.injury = player.damage
-	hud.map_visible = player.map_open
-	hud.flashlight = player.torch_on
-	hud.powered = powered
-	hud.card = has_card
-	hud.cell = station.cell_at(player.position)
-	hud.facing = Vector2(-player.basis.z.x, -player.basis.z.z)
-	hud.queue_redraw()
+	player.pocket.sync(player.battery / Player.FULL_CHARGE, player.spares, has_card)
 
 
-func objective() -> String:
-	if gate_open:
-		return "Get to street level."
-	if powered:
-		return "Open the north street gate."
-	if has_card:
-		return "Restore power at the breaker."
-	return "Find the maintenance pass."
-
-
-func interaction_prompt() -> String:
-	if not has_card and near_marker("K"):
-		return "[E]  Take maintenance pass + battery pack"
-	if not powered and near_marker("B"):
-		return "[E]  Reset breaker" if has_card else "[E]  Inspect breaker"
-	if not gate_open and near_marker("X"):
-		return "[E]  Open street gate" if powered else "[E]  Inspect street gate"
-	return ""
-
-
-func interact() -> void:
-	if player.map_open:
-		return
-	if not has_card and near_marker("K"):
+func interact() -> bool:
+	if station.stage == 1 and not has_card and aiming_at(station.markers.K):
 		has_card = true
-		player.battery = 84.0
 		station.markers.K.hide()
 		wake_creature(0)
-		show_notice("Maintenance pass acquired. Phone charged.")
-	elif not powered and near_marker("B"):
+		return true
+	if station.stage == 1 and not powered and aiming_at(station.markers.B):
 		if has_card:
 			powered = true
-			player.battery = maxf(player.battery, 64.0)
 			station.restore_power()
 			wake_creature(1)
-			show_notice("Street gate online. Phone topped up at the breaker.")
-		else:
-			show_notice("The breaker cover needs a maintenance pass.")
-	elif not gate_open and near_marker("X"):
+		return true
+	if not gate_open and aiming_at(station.markers.X):
 		if powered:
 			gate_open = true
 			station.open_gate()
-		else:
-			show_notice("No power to the street gate.")
+		return true
+	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
+		player.loadout.collect_pistol()
+		station.pistol_pickup.hide()
+		return true
+	for pickup in station.ammo_pickups:
+		if pickup.visible and aiming_at(pickup):
+			player.loadout.collect_ammo()
+			pickup.hide()
+			return true
+	for pickup in station.batteries:
+		if pickup.visible and aiming_at(pickup):
+			if player.store_battery():
+				pickup.hide()
+			return true
+	return false
 
 
-func near_marker(id: String) -> bool:
-	var marker: Node3D = station.markers[id]
-	var offset := marker.position - player.position
-	return offset.length() < 2.0 and offset.dot(-player.basis.z) > 0.05
+func attack() -> void:
+	var damage := player.loadout.attack()
+	if damage == 0:
+		return
+	var eye := player.camera.global_position
+	var forward := -player.camera.global_basis.z
+	var reach := 2.05 if damage == 1 else 24.0
+	var radius := 0.62 if damage == 1 else 0.39
+	var target: Stalker
+	for creature in creatures:
+		if creature.slain or not creature.visible:
+			continue
+		var point := creature.hit_point()
+		var depth := (point - eye).dot(forward)
+		if depth <= 0.0 or depth > reach:
+			continue
+		var aim := eye + forward * depth
+		var height_tolerance := 0.55 if creature.active else 0.30
+		point.y += clampf(aim.y - point.y, -height_tolerance, height_tolerance)
+		if point.distance_to(aim) > radius:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(eye, point, 1)
+		if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			continue
+		target = creature
+		reach = depth
+	if target:
+		target.take_damage(damage)
+
+
+func aiming_at(marker: Node3D) -> bool:
+	var eye := player.camera.global_position
+	var offset := marker.global_position - eye
+	if offset.length() >= 2.15 or offset.normalized().dot(-player.camera.global_basis.z) < 0.91:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(eye, marker.global_position, 1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 func wake_creature(index: int) -> void:
@@ -185,24 +238,25 @@ func on_hit() -> void:
 	if mode != "play":
 		return
 	health -= 1
-	if health <= 0:
-		set_mode("dead")
-	else:
-		show_notice("Keep moving.")
-
-
-func show_notice(value: String) -> void:
-	notice = value
-	notice_time = 3.2
+	if health > 0:
+		return
+	set_mode("dead")
+	player.torch.hide()
+	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_property(player.camera, "position:y", 0.26, 0.42)
+	fall.tween_property(player.camera, "rotation:z", 1.12, 0.42)
 
 
 func set_mode(value: String) -> void:
 	mode = value
 	player.enabled = mode == "play"
+	interaction_requested = false
 	if player.enabled and not ambience.playing:
 		ambience.play()
 	if mode in ["dead", "won"]:
 		ambience.stop()
+		player.pocket.hide()
+		player.loadout.hide()
 	ambience.stream_paused = mode == "pause"
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if player.enabled else Input.MOUSE_MODE_VISIBLE
 	for creature in creatures:
