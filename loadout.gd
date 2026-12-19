@@ -410,7 +410,7 @@ func attack() -> int:
 func update_phone(charge: float, light_on: bool) -> void:
 	phone.set_charge(charge, light_on)
 	side_torch.set_charge(charge, light_on)
-	ambient_fill.light_energy = 0.34 if light_on else 0.13
+	ambient_fill.light_energy = (0.34 if light_on else 0.13) * (2.2 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0)
 
 
 # The hands trail behind your turns, swing with your steps and breathe when idle.

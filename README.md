@@ -2,6 +2,8 @@
 
 At 02:17, Larch Street station is closed and the gate to the street has no power. Find the maintenance pass, reset the breaker, and cross the north exit to reach the street. The phone light drains its battery, sprinting drains stamina, and creatures hear hurried footsteps. Duck around corners when a cry gives away your position. The dolls patrol the ceiling, speed up as they chase you, and drop when they get close. Break line of sight long enough and they slow down. Listen for nearby breathing and look for grit falling from the ceiling.
 
+Working on it with Claude or Codex? Both read [AGENTS.md](AGENTS.md) first.
+
 **Last Service** is a short first-person 3D survival horror prototype for desktop. Its original station and story use [artist-made creature models, textures, and recorded sound](CREDITS.md). Contains sudden sounds, flickering lights and camera shake.
 
 ## Play
@@ -32,6 +34,7 @@ With Godot available on the command line, run `godot --path .` from the project 
 | Space or Enter | Skip the opening text, then skip waking up |
 | - and + | Darker or brighter picture |
 | Esc | Pause or resume |
+| F1 | Test menu: jump to places, spawn monsters, fly (not in released builds) |
 | Enter | Resume after pausing, or restart after the run ends |
 
 You start with a knife. Find the pistol in the equipment locker on the way to the platform, with ammunition nearby. Each ammo box adds six spare rounds.

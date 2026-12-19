@@ -39,6 +39,8 @@ func dead_person(at: Vector3, turn: float, who: String, pool := .012) -> Node3D:
 		var surface := StandardMaterial3D.new()
 		surface.albedo_texture = load(DEAD + key + ".jpg")
 		surface.roughness_texture = load(DEAD + key + "_rough.jpg")
+		surface.normal_enabled = true
+		surface.normal_texture = load(DEAD + key + "_cloth.jpg")
 		surface.metallic_specular = .35
 		surface.albedo_color = Color("#cfd0cc")
 		flesh[key] = surface
@@ -77,6 +79,7 @@ func _ready() -> void:
 	build_platform()
 	build_mess()
 	build_hall()
+	dress()
 	for source: AudioStreamPlayer3D in [laugh, bell]:
 		source.max_distance = 45
 		source.unit_size = 6
@@ -229,8 +232,8 @@ func build_platform() -> void:
 	for x: float in [WEST - .06, EAST + .06]:
 		part(Vector3(x, 1, EDGE + 1.6), Vector3(.12, 4.2, 3.4), tunnel)
 	solid(Vector3(mid, 1.4, EDGE + .24), Vector3(long, 3.2, .3))
-	station.make_sign("PLATFORM 04", station.at(Vector2i(4, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
-	station.make_sign("PLATFORM 04  /  TRACTION POWER", station.at(Vector2i(9, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
+	station.make_sign("PLATFORM 04", station.at(Vector2i(5, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
+	station.make_sign("PLATFORM 04  /  TRACTION POWER", station.at(Vector2i(10, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
 	station.make_sign("LARCH STREET", station.at(Vector2i(6, 15)) + Vector3(0, 2.2, -1.43), 0.0, Color("#b9c4bd"))
 	for x in [5, 12]:
 		station.fixture(station.at(Vector2i(x, 15)), Color("#8fa3ad"), .26)
@@ -264,7 +267,7 @@ func build_mess() -> void:
 	var seats := [[Vector3(-.42, 0, -1.08), -PI * .5], [Vector3(.42, 0, -1.08), PI * .5], [Vector3(-.42, 0, 1.08), -PI * .5], [Vector3(.55, 0, 1.22), PI - .7]]
 	for i in 4:
 		station.prop(self, "SchoolChair_01", middle + seats[i][0], .86, Color("#756a5b")).rotation.y = seats[i][1]
-	var diners := ["d_chair", "a_chair", "c_chair"]
+	var diners := ["n_chair", "h_chair", "d_chair"]
 	for i in 3:
 		var spot: Vector3 = middle + seats[i][0]
 		guests.append(dead_person(Vector3(spot.x, .464, spot.z), seats[i][1], diners[i]))
@@ -340,8 +343,101 @@ func build_hall() -> void:
 	booth_lamp.light_color = Color("#dba85f")
 	booth_lamp.light_energy = 0
 	booth_lamp.omni_range = 2.4
+	station.Mood.lamp(booth_lamp, 1.0)
 	add_child(booth_lamp)
 	station.fixture(station.at(Vector2i(15, 2)), Color("#94a5a0"), .24)
+
+
+# Wires along the tops of the walls. Both ends turn into the wall.
+func wiring(look: Material) -> void:
+	for line in [[2.585, .020], [2.535, .014], [2.50, .011]]:
+		wire(Vector3(2.5 * CELL - .05, line[0], 46.66), Vector3(15.5 * CELL + .05, line[0], 46.66), line[1], Vector3.ZERO, look)
+	for z in range(1, 14):
+		for dz in [-1, 1]:
+			var x := 1
+			while x < 18:
+				var side := Vector2i(0, dz)
+				if not station.has_wall(Vector2i(x, z), side):
+					x += 1
+					continue
+				var first := x
+				while station.has_wall(Vector2i(x, z), side):
+					x += 1
+				# The ticket office fills that stretch of wall.
+				if x - first < 2 or (first * 5 + z * 3 + dz) % 3 == 0 or (z == 3 and dz == 1 and first >= 13):
+					continue
+				for line in [[2.625, .018], [2.588, .013]]:
+					var face: float = z * CELL + dz * (1.475 - .018 - line[1])
+					wire(Vector3((first - .5) * CELL + .20, line[0], face), Vector3((x - .5) * CELL - .20, line[0], face), line[1], Vector3(0, 0, dz * .10), look)
+
+
+func wire(from: Vector3, to: Vector3, thick: float, inward: Vector3, look: Material) -> void:
+	var points: Array[Vector3] = []
+	if inward:
+		points.append(from + inward)
+	var bays := maxi(1, roundi(from.distance_to(to) / 1.6))
+	for i in bays * 4 + 1:
+		points.append(from.lerp(to, i / (bays * 4.0)) + Vector3.DOWN * (.015 * sin(PI * (i % 4) / 4.0)))
+	if inward:
+		points.append(to + inward)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in points.size():
+		var ahead := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		var flat := ahead.cross(Vector3.UP).normalized()
+		var up := flat.cross(ahead)
+		for k in 6:
+			var out := flat * cos(k * TAU / 6) + up * sin(k * TAU / 6)
+			tool.set_normal(out)
+			tool.add_vertex(points[i] + out * thick)
+	for i in points.size() - 1:
+		for k in 6:
+			var a := i * 6 + k
+			var b := i * 6 + (k + 1) % 6
+			for corner in [a, b, a + 6, b, b + 6, a + 6]:
+				tool.add_index(corner)
+	var item := MeshInstance3D.new()
+	item.mesh = tool.commit()
+	var surface := look.duplicate() as BaseMaterial3D
+	surface.cull_mode = BaseMaterial3D.CULL_DISABLED
+	item.material_override = surface
+	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	item.set_meta("ends", [points[0], points[-1]])
+	item.add_to_group("wires")
+	add_child(item)
+
+
+# Wall tiles, ribs, wiring, fallen plaster and paper, made in Blender.
+func dress() -> void:
+	var looks := {
+		"raw": station.scanned("concrete_pavement", Color("#83867f"), .5),
+		"tile": station.scanned("long_white_tiles", Color("#78837a"), .8),
+		"plaster": station.scanned("white_plaster_02", Color("#8d8472"), .6),
+		"grit": station.scanned("white_plaster_02", Color("#6d695f"), 1.4),
+		"cable": station.material(Color("#141516")),
+	}
+	var sheets := [Color("#59554a"), Color("#4a463a"), Color("#656159"), Color("#3d3a33")]
+	var all := (load("res://assets/real/station_dress.scn") as PackedScene).instantiate()
+	add_child(all)
+	for item: MeshInstance3D in all.get_children():
+		var kind: String = item.get_meta("kind")
+		if kind == "cable":
+			item.free()
+			continue
+		if kind.begins_with("paper"):
+			if not looks.has(kind):
+				looks[kind] = station.material(sheets[kind.hash() % 4])
+				looks[kind].cull_mode = BaseMaterial3D.CULL_DISABLED
+			item.material_override = looks[kind]
+		else:
+			item.material_override = looks[kind]
+	wiring(looks.cable)
+	# Somebody was pulled across the platform to the open door.
+	for k in 9:
+		stain("smear", Vector3(27.6 + k * .28, .012 + k * .0004, 49.0 + k * .42), Vector3(-PI * .5, .55 + sin(k * 2.3) * .2, 0), Vector2(.55, 1.0))
+	stain("pool", Vector3(27.2, .0118, 48.6), Vector3(-PI * .5, .4, 0), Vector2(1.5, 1.2))
+	for mark in [[30.0, 1.15, .1], [36.4, 1.0, -.3], [15.4, 1.2, .2]]:
+		stain("smear", Vector3(mark[0], mark[1], 46.552), Vector3(0, 0, mark[2]), Vector2(.55, .95))
 
 
 # --- What happens here -------------------------------------------------------
@@ -364,8 +460,8 @@ func tick(delta: float, player: Node3D) -> void:
 		laugh.play()
 	var lit := (since > .7 and since < .85) or (since > 1.15 and fmod(since, 6.7) > .14 and (since < 9 or fmod(since, 2.9) > .07))
 	for lamp in coach_lamps:
-		lamp.light_energy = 2.4 if lit else 0.0
+		lamp.light_energy = (2.4 if lit else 0.0) * (2.4 if station.Mood.full() else 1.0)
 	for i in tubes.size():
 		tubes[i].material_override = station.material(Color("#e8dcb0"), 1.5) if lit and not tubes[i].get_meta("lit", false) else (station.material(Color("#23231f")) if not lit and tubes[i].get_meta("lit", false) else tubes[i].material_override)
 		tubes[i].set_meta("lit", lit)
-	booth_lamp.light_energy = .9 if fmod(since, 4.3) > .12 else .1
+	booth_lamp.light_energy = (2.6 if station.Mood.full() else .9) * (1.0 if fmod(since, 4.3) > .12 else .1)

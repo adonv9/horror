@@ -129,8 +129,8 @@ func _ready() -> void:
 		pages(Vector3(.23,0,2.65),6)
 		for spot in station.dressing_pages: pages(spot,7)
 		drain(Vector3(-.47,0,3.33))
-		cable(Vector3(-.55,0,3.2),0)
-		for c in [Vector2i(1,6),Vector2i(7,3),Vector2i(13,2),Vector2i(17,10)]:
+		cable(Vector3(-.55,0,3.2),PI/2,2.32,2.78)
+		for c in [Vector2i(1,6),Vector2i(7,3),Vector2i(11,8),Vector2i(17,10)]:
 			cable(station.at(c),0)
 		for c in [Vector2i(4,1),Vector2i(5,11),Vector2i(14,7)]:
 			cable(station.at(c),PI/2)
@@ -153,16 +153,16 @@ func drain(p:Vector3) -> void:
 	for z in [-.203,.203]:
 		box(self,p+Vector3(0,.01,z),Vector3(.68,.012,.034),"steel")
 
-func cable(p:Vector3,angle:float) -> void:
+func cable(p:Vector3,angle:float,half:=1.51,height:=2.73) -> void:
 	var root:=group(self,p,angle)
-	var a:=Vector3(-1.51,2.81,0)
+	var a:=Vector3(-half,2.81,0)
 	var sag:=rng.randf_range(.41,.78)
 	for i in range(1,15):
 		var t:=i/14.
-		var b:=Vector3(3.02*t-1.51,2.81-sag*sin(t*PI),sin(6*t)*.1)
+		var b:=Vector3(half*2*t-half,2.81-sag*sin(t*PI),sin(6*t)*.1)
 		rod(root,a,b,.018,"black")
 		a=b
-	station.long_pipe(root,Vector3(0,2.62,.32),3.0,.085)
+	station.long_pipe(root,Vector3(0,height,.32),half*2,.085)
 
 func desk(p:Vector3) -> void:
 	var root:=group(self,p)
@@ -208,7 +208,12 @@ func fan(root:Node3D) -> void:
 	# A dead ventilation unit on the wall, with the rust it has bled below it.
 	var unit: Node3D=station.piece(root,"exterior_aircon_unit","rusted",Vector3(0,1.62,.23),Color("#85827a"))
 	unit.scale=Vector3.ONE*1.25
-	station.long_pipe(root,Vector3(.62,2.45,.12),1.0,.07).rotation=Vector3.ZERO
+	# Its pipe rises from the top of the unit into the ceiling.
+	var shell:=AABB()
+	for mesh:MeshInstance3D in ([unit] if unit.mesh else [])+unit.find_children("*","MeshInstance3D",true,false):
+		var part:AABB=(root.global_transform.affine_inverse()*mesh.global_transform)*mesh.mesh.get_aabb()
+		shell=part if not shell.size else shell.merge(part)
+	station.long_pipe(root,Vector3(shell.get_center().x+.2,(shell.end.y+2.97)*.5,shell.get_center().z),2.97-shell.end.y,.07).rotation=Vector3.ZERO
 	stain(root,"streaks",Vector3(0,.62,.012),Vector2(1.1,1.31),Color("#3b271dc4"))
 
 func speaker(root:Node3D,p:Vector3,stream:AudioStream,db:float) -> AudioStreamPlayer3D:

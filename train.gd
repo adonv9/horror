@@ -9,12 +9,12 @@ const EAVE := 2.28
 const RAIL := -.93
 # Roof outline from the platform side to the far side.
 const ROOF := [Vector2(0, EAVE), Vector2(.07, 2.49), Vector2(.26, 2.66), Vector2(.62, 2.78), Vector2(1.25, 2.83), Vector2(1.88, 2.78), Vector2(2.24, 2.66), Vector2(2.43, 2.49), Vector2(WIDE, EAVE)]
-const RIDERS := [[[0, "a_slumped"], [1, "c_sideways"], [3, "b_thrown"], [5, "d_slumped"]], [[0, "c_slumped"], [1, "a_thrown"], [3, "b_sideways"], [5, "d_folded"], [6, "a_slumped"]], [[1, "b_thrown"], [2, "d_slumped"], [4, "c_sideways"], [5, "a_thrown"]]]
+const RIDERS := [[[0, "g_slumped"], [1, "c_sideways"], [3, "b_thrown"], [5, "q_slumped"]], [[0, "k_slumped"], [1, "j_thrown"], [3, "f_sideways"], [5, "d_folded"], [6, "e_slumped"]], [[1, "p_thrown"], [2, "m_folded"], [4, "l_sideways"], [5, "h_thrown"]]]
 
 var rooms: Node3D
 var batches := {}
-var body: StandardMaterial3D
-var skin: StandardMaterial3D
+var body: ShaderMaterial
+var skin: ShaderMaterial
 var red: Material
 var dark: Material
 var black: Material
@@ -27,7 +27,7 @@ var glass: StandardMaterial3D
 func build(west: float, east: float) -> void:
 	body = Station.worn(Color("#8d8e86"))
 	skin = body.duplicate()
-	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	skin.shader = preload("res://grime_thin.gdshader")
 	red = Station.worn(Color("#7c2a22"))
 	dark = Station.worn(Color("#2c2e2d"))
 	black = Station.material(Color("#0b0c0c"))
@@ -242,6 +242,7 @@ func carriage(x0: float, x1: float, bays: int, doors: Array, index: int) -> void
 	lamp.light_color = Color("#d8c99b")
 	lamp.light_energy = 0
 	lamp.omni_range = 8.0
+	Station.Mood.lamp(lamp, 1.0)
 	rooms.add_child(lamp)
 	rooms.coach_lamps.append(lamp)
 
@@ -340,7 +341,7 @@ func cab(x0: float, x1: float) -> void:
 	beam.position = Vector3(x1 + .10, .52, mid)
 	beam.rotation = Vector3(-.05, -PI * .5, 0)
 	beam.light_color = Color("#f0d49a")
-	beam.light_energy = 2.2
+	beam.light_energy = 6.0 if Station.Mood.full() else 2.2
 	beam.spot_range = 9
 	beam.spot_angle = 48
 	add_child(beam)
@@ -348,7 +349,7 @@ func cab(x0: float, x1: float) -> void:
 	var spill := OmniLight3D.new()
 	spill.position = Vector3(x1 + 1.1, .9, .7)
 	spill.light_color = Color("#e2bd82")
-	spill.light_energy = .55
+	spill.light_energy = 2.2 if Station.Mood.full() else .55
 	spill.omni_range = 4.0
 	add_child(spill)
 

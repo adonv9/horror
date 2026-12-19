@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drtbutgxcdsu6"
-path.bptc="res://.godot/imported/c.jpg-08947f8edec6b5d4c9fc4da176b7d223.bptc.ctex"
+uid="uid://63r8yqm8wgy1"
+path.s3tc="res://.godot/imported/c.jpg-08947f8edec6b5d4c9fc4da176b7d223.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets/real/dead/c.jpg"
-dest_files=["res://.godot/imported/c.jpg-08947f8edec6b5d4c9fc4da176b7d223.bptc.ctex"]
+dest_files=["res://.godot/imported/c.jpg-08947f8edec6b5d4c9fc4da176b7d223.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,5 +40,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
-detect_3d/compress_to=0
+process/size_limit=0
+detect_3d/compress_to=1

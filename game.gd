@@ -4,6 +4,7 @@ const Station := preload("res://station.gd")
 const Player := preload("res://player.gd")
 const Stalker := preload("res://stalker.gd")
 const Town := preload("res://town.gd")
+const Debug := preload("res://debug.gd")
 
 var station := Station.new()
 var player := Player.new()
@@ -85,6 +86,10 @@ func _ready() -> void:
 	set_mode("wake")
 	if not get_tree().root.has_meta("checkpoint"):
 		warm_up([Vector2i(1, 1), Vector2i(5, 3), Vector2i(7, 7), Vector2i(1, 10), Vector2i(3, 13), Vector2i(4, 16), Vector2i(12, 16), Vector2i(15, 2), Vector2i(17, 9)])
+	if OS.is_debug_build():
+		var tools := Debug.new()
+		tools.game = self
+		add_child(tools)
 	ambience.play()
 	waking.advance(0,player.camera)
 	if get_tree().root.has_meta("checkpoint"):
@@ -448,9 +453,12 @@ func _physics_process(delta: float) -> void:
 				pickup_sound.stream = preload("res://assets/real/sound/giggle.wav")
 				pickup_sound.play())
 		return
-	nursery.tick(delta)
+	if not Debug.on.calm:
+		nursery.tick(delta)
 	var danger := false
 	for creature in creatures:
+		if Debug.on.calm:
+			break
 		if locker and locker.handle(creature,delta):
 			continue
 		creature.hunt(player, delta)
@@ -639,7 +647,7 @@ func wake_creature(index: int) -> void:
 func on_hit() -> void:
 	if mode != "play":
 		return
-	if immunity > 0:
+	if immunity > 0 or Debug.on.safe:
 		return
 	immunity = 1.08
 	health = maxi(0, health - player.blow)

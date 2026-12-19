@@ -22,6 +22,7 @@ var stamina := 1.0
 var torch_on := true
 var concealed := false
 var enabled := false
+var flying := false
 var sprinting := false
 var exhausted := false
 var flicker_timer := 0.0
@@ -117,7 +118,15 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, direction.x * speed, 30.0 * delta)
 	velocity.z = move_toward(velocity.z, direction.z * speed, 30.0 * delta)
 	velocity.y = -4.0
-	move_and_slide()
+	if flying:
+		# Test runs only: straight where you look, through anything.
+		velocity = Vector3.ZERO
+		position += camera.global_basis * Vector3(movement.x, 0, movement.y) * (22.0 if sprinting else 8.0) * delta
+		stamina = 1.0
+	else:
+		if position.y > .5:
+			position.y = 0.0
+		move_and_slide()
 
 	var horizontal := Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	step_phase += horizontal * delta * PI / (2.12 if sprinting else 1.86)

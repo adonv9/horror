@@ -1,5 +1,6 @@
 extends Node3D
 
+const Mood := preload("res://mood.gd")
 const CELL := 3.2
 const WALL_THICKNESS := 0.25
 const CONTROL_DEPTH := 0.17
@@ -51,20 +52,19 @@ func _ready() -> void:
 	sky.background_color = Color("#060910")
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#8499b4")
-	sky.ambient_light_energy = 0.095
+	sky.ambient_light_energy = 0.30
+	sky.fog_enabled = true
+	sky.fog_light_color = Color("#141c1b")
+	sky.fog_density = .020
+	sky.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	Mood.air(sky, true)
 	var world := WorldEnvironment.new()
 	world.environment = sky
 	add_child(world)
 
-	var concrete := material(Color("#a3aeaf"))
-	concrete.albedo_texture = preload("res://assets/station-concrete.jpg")
-	concrete.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	concrete.uv1_scale = Vector3.ONE / 4.0
-	concrete.uv1_triplanar = true
-	concrete.uv1_world_triplanar = true
-	architecture.wall = concrete
-	architecture.floor = textured(Color("#3a4040"), Vector2(6, 6))
-	architecture.ceiling = textured(Color("#272c2d"), Vector2(4, 4))
+	architecture.wall = scanned("painted_plaster_wall", Color("#8b918a"), .42)
+	architecture.floor = scanned("worn_tile_floor", Color("#8d9290"), .5)
+	architecture.ceiling = scanned("white_plaster_02", Color("#6d716c"), .4)
 	architecture.trim = worn(Color("#4d5456"))
 	architecture.pipe = worn(Color("#686a69"))
 	architecture.sign = material(Color("#161c1f"))
@@ -93,8 +93,7 @@ func _ready() -> void:
 				if (x * 7 + z * 3 + offset.x * 2 + offset.y) % 13 == 0:
 					add_access_panel(spot, offset)
 			if random.randf() < 0.21:
-				long_pipe(self, spot + Vector3(0, 2.79, 0), CELL, .13)
-				long_pipe(self, spot + Vector3(0, 2.70, -0.22), CELL, .085)
+				ceiling_pipes(cell)
 			if (x * 3 + z * 5) % 11 == 0:
 				fixture(spot, Color("#7196ae"), 0.24)
 
@@ -252,6 +251,42 @@ func has_wall(cell: Vector2i, offset: Vector2i) -> bool:
 	)
 
 
+# A pair of pipes over this square, from inside one wall to inside the other.
+# These squares already have a cable and pipe hanging across them.
+var piped: Array[Rect2i] = [Rect2i(1, 6, 1, 1), Rect2i(7, 3, 1, 1), Rect2i(11, 8, 1, 1), Rect2i(17, 10, 1, 1), Rect2i(4, 1, 1, 1), Rect2i(5, 11, 1, 1), Rect2i(14, 7, 1, 1)]
+func ceiling_pipes(cell: Vector2i) -> void:
+	if cell.y >= 15 or Rect2i(13, 1, 5, 3).has_point(cell):
+		return
+	var best: Array = []
+	for way: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+		var first := cell
+		var last := cell
+		while walkable(first - way):
+			first -= way
+		while walkable(last + way):
+			last += way
+		# Never out over the track or through the gate.
+		if not has_wall(first, -way) or not has_wall(last, way):
+			continue
+		# No two runs may meet, and the hall has columns in the way.
+		var strip := Rect2i(first, last - first + Vector2i.ONE)
+		if strip.intersects(Rect2i(13, 1, 5, 3)) or piped.any(func(other: Rect2i) -> bool: return other.intersects(strip)):
+			continue
+		var cells := (last - first).x + (last - first).y + 1
+		if best.is_empty() or cells < best[0]:
+			best = [cells, first, last, way]
+	if best.is_empty():
+		return
+	piped.append(Rect2i(best[1], best[2] - best[1] + Vector2i.ONE))
+	var along := Vector3(best[3].x, 0, best[3].y)
+	var aside := Vector3(along.z, 0, along.x)
+	var middle: Vector3 = (at(best[1]) + at(best[2])) * .5 + aside * .85
+	for line in [[0.0, 2.79, .13], [-.22, 2.70, .085]]:
+		var pipe := long_pipe(self, middle + aside * line[0] + Vector3.UP * line[1], best[0] * CELL, line[2])
+		if best[3].y:
+			pipe.rotation.y = PI * .5
+
+
 func add_wall_run(start: Vector2i, offset: Vector2i, tangent: Vector2i) -> void:
 	var cells := 1
 	while has_wall(start + tangent * cells, offset):
@@ -282,7 +317,7 @@ func add_access_panel(spot: Vector3, offset: Vector2i) -> void:
 
 
 func fixture(spot: Vector3, color: Color, strength: float) -> void:
-	strength = minf(strength,.28)
+	strength = minf(strength,.28) * 3.4
 	# An enamel work lamp on a short chain. The glowing lens below it can be broken.
 	prop(self, "hanging_industrial_lamp", spot + Vector3.UP * 2.92, .42, Color("#8d8a78"))
 	var tube := material(color,1.65)
@@ -299,7 +334,9 @@ func fixture(spot: Vector3, color: Color, strength: float) -> void:
 	light.position = glass.position
 	light.light_color = color
 	light.light_energy = strength
-	light.omni_range = 3.65
+	light.omni_range = 5.4
+	Mood.lamp(light, 2.6)
+	strength = light.light_energy
 	add_child(light)
 	var relay := AudioStreamPlayer3D.new()
 	relay.unit_size = 2.4
@@ -325,7 +362,7 @@ func _process(delta: float) -> void:
 				lamp.relay.play()
 			var level: float = lamp.power * (.08 if lamp.dim else 1.0)
 			lamp.bulb.light_energy = level
-			lamp.tube.emission_energy_multiplier = level*7
+			lamp.tube.emission_energy_multiplier = level * (2.7 if Mood.full() else 7.0)
 
 func break_near(spot: Vector3) -> void:
 	for lamp in lamps:
@@ -364,7 +401,9 @@ func break_near(spot: Vector3) -> void:
 		bits.restart()
 
 func make_sign(caption: String, spot: Vector3, angle: float, color: Color) -> void:
-	enamel(self, caption, spot, angle, Vector2(2.42, .34), color)
+	# Screwed flat to the wall.
+	var sign := enamel(self, caption, spot - Vector3(sin(angle), 0, cos(angle)) * .026, angle, Vector2(2.42, .34), color)
+	sign.add_to_group("signs")
 
 
 # A painted steel sign: rusted panel, raised rim, rivets and cut-out letters.
@@ -494,6 +533,8 @@ func add_note(id: String, spot: Vector3, angle: float) -> void:
 
 
 func add_gate() -> void:
+	# The wall above the way out, which carries the sign.
+	box(self, at(locations.X) + Vector3(0, 2.60, -CELL * .5), Vector3(CELL, .68, WALL_THICKNESS), architecture.wall, true)
 	gate = StaticBody3D.new()
 	gate.position = at(locations.X) + Vector3(0, 1.43, -1.02)
 	add_child(gate)
@@ -614,6 +655,14 @@ static func piece(parent: Node3D, kit: String, part: String, at: Vector3, tint :
 				surface.albedo_color = Color("#0b0f13")
 				surface.roughness = .2
 			kits[key] = surface
+			# House fronts get the same rain and soot as everything else.
+			if "facade" in kit and not "glass" in source.resource_name and surface.albedo_texture:
+				var dirty := grimy(surface.albedo_texture, surface.normal_texture, surface.roughness_texture, tint.lightened(.08))
+				dirty.set_shader_parameter("unwrapped", true)
+				dirty.set_shader_parameter("fade", .55 if "apartments" in kit else .65)
+				dirty.set_shader_parameter("dirt", 1.25)
+				dirty.set_shader_parameter("gloss_mask", Vector4(0, 1, 0, 0))
+				kits[key] = dirty
 		item.set_surface_override_material(i, kits[key])
 	var holder := item
 	if centred:
@@ -631,27 +680,36 @@ static func long_pipe(parent: Node3D, center: Vector3, length: float, width: flo
 	var pipe := piece(parent, "modular_industrial_pipes_01", "pipe02", center, tint)
 	pipe.rotation.z = PI * .5
 	pipe.scale = Vector3(width / .21, length / 1.95, width / .21)
+	pipe.add_to_group("pipes")
 	return pipe
 
 
-# A scanned surface wrapped over plain geometry.
-static func scanned(id: String, tint: Color, tiles: float, world := true) -> StandardMaterial3D:
+# A scanned surface laid over plain geometry in metres, with the dirt on top.
+const PUDDLED := ["worn_tile_floor", "floor_tiles_06", "granite_tile", "old_linoleum_flooring_01", "cobblestone_floor_04", "asphalt_02", "concrete_pavement"]
+static func scanned(id: String, tint: Color, tiles: float, world := true) -> ShaderMaterial:
 	var key := "%s%s%f%s" % [id, tint.to_html(), tiles, world]
 	if kits.has(key):
 		return kits[key]
-	var surface := StandardMaterial3D.new()
 	var folder := "res://assets/real/tex/%s/" % id
-	surface.albedo_texture = load(folder + "Diffuse.jpg")
-	surface.albedo_color = tint
-	surface.normal_enabled = true
-	surface.normal_texture = load(folder + "nor_gl.jpg")
-	surface.roughness_texture = load(folder + "Rough.jpg")
-	surface.metallic_specular = .3
-	surface.uv1_triplanar = true
-	surface.uv1_world_triplanar = world
-	surface.uv1_scale = Vector3.ONE * tiles
-	surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var surface := grimy(load(folder + "Diffuse.jpg"), load(folder + "nor_gl.jpg"), load(folder + "Rough.jpg"), tint.lightened(.26))
+	surface.set_shader_parameter("tiles", tiles)
+	surface.set_shader_parameter("fixed_to_world", world)
+	surface.set_shader_parameter("bumps", 1.3)
+	surface.set_shader_parameter("wet", 1.0 if id in PUDDLED and world else 0.0)
 	kits[key] = surface
+	return surface
+
+
+static func grimy(skin: Texture2D, relief: Texture2D, gloss: Texture2D, tint: Color) -> ShaderMaterial:
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://grime.gdshader")
+	surface.set_shader_parameter("albedo", skin)
+	if relief:
+		surface.set_shader_parameter("relief", relief)
+	if gloss:
+		surface.set_shader_parameter("gloss", gloss)
+	surface.set_shader_parameter("clouds", preload("res://assets/real/clouds.png"))
+	surface.set_shader_parameter("tint", tint)
 	return surface
 
 
@@ -748,15 +806,16 @@ static func gear(color: Color, metal: float, gloss: float, texture: Texture2D = 
 	return surface
 
 
-static func worn(color: Color) -> StandardMaterial3D:
-	var surface := material(color)
-	surface.albedo_texture = preload("res://assets/patina.png")
-	surface.uv1_triplanar = true
-	surface.uv1_world_triplanar = true
-	surface.uv1_scale = Vector3.ONE * 1.3
-	surface.metallic = .25
-	surface.roughness = .8
-	return surface
+static func worn(color: Color) -> ShaderMaterial:
+	var key := "worn" + color.to_html()
+	if not kits.has(key):
+		var surface := grimy(preload("res://assets/patina.png"), null, null, color.lightened(.10))
+		surface.set_shader_parameter("tiles", 1.3)
+		surface.set_shader_parameter("rough", .8)
+		surface.set_shader_parameter("metal", .25)
+		surface.set_shader_parameter("dirt", .8)
+		kits[key] = surface
+	return kits[key]
 
 
 static func textured(color: Color, tiles: Vector2) -> StandardMaterial3D:
