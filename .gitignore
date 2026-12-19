@@ -1,2 +1,11 @@
 .godot/
 build/
+# Working files that do not belong in the shared game
+*.blend
+*.blend1
+*.zip
+*.log
+*.tmp
+/pic_*
+/hands.png*
+/hit.png*

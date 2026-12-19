@@ -44,7 +44,7 @@ First-person horror game. Godot 4.8, GDScript only, Forward+ renderer. No build 
 | `warm.gd` | Draws each level unseen while loading, so nothing stutters later |
 
 Maps are text: one character is a 3.2 m square (`CELL`). `#` is solid. `at(cell)` gives its middle, `cell_at(position)` the reverse. `stage` is 1 for the station and 3 for the town.
-Baked files: `assets/real/dead/*.res` (the dead), `station_dress.scn` (tiles, ribs, rubble, paper), `street_kit.scn` (arches, pipes, lamps, kerbs). They come from Blender scenes on the owner's PC that are not in this repository; ask for them if you need to rebuild.
+Baked files: `assets/real/dead/*.res` (the dead), `station_dress.scn` (tiles, ribs, rubble, paper), `street_kit.scn` (arches, pipes, lamps, kerbs). They come from Blender scenes kept on the separate branch `blender-files` (580 MB, needs Git LFS). Only get them to reshape a model: `git clone -b blender-files --single-branch https://github.com/adonv9/horror.git horror-blender`, next to the game folder, never inside it. Read the README there first.
 
 ## Running
 `godot` stands for your Godot 4.8 program.
