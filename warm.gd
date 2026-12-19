@@ -3,7 +3,7 @@ extends RefCounted
 # each surface and texture the first time it appears, and that froze the game.
 
 static func level(game: Node3D, spots: Array) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or "llvmpipe" in RenderingServer.get_video_adapter_name().to_lower():
 		return
 	var view := SubViewport.new()
 	view.size = Vector2i(96, 96)

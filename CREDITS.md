@@ -46,3 +46,18 @@ The 14 WAV files were synthesized for this project from noise, filters, oscillat
 - Cars and the dead passengers: mint.gg, CC0, reshaped and repainted.
 - Sign lettering: Barlow Condensed by the Barlow Project Authors, SIL Open Font License (`assets/real/font/OFL.txt`).
 - Baby cry: BigSoundBank #0883 by Joseph SARDIN, CC0.
+
+## Night update
+- The three footstep sets combine trimmed, filtered and repitched [concrete by swuing](https://freesound.org/people/swuing/sounds/38873/) and [squeak by ceberation](https://freesound.org/people/ceberation/sounds/235524/) via [congusbongus](https://opengameart.org/content/footsteps-on-different-surfaces), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), with [gravel by Ali_6868](https://freesound.org/people/Ali_6868/packs/21608/) (CC0).
+- The walker and doll mixes layer pitch-shifted [80 CC0 creature sounds by rubberduck](https://opengameart.org/content/80-cc0-creature-sfx) with cuts of the SneidXK and WuxiaScrub recordings credited above, processed with distortion and room reflections.
+- The three pursuit loops use original synthesized string clusters, bass and percussion. The reference soundtrack is excluded.
+
+## Sound revision
+- New player footsteps combine [Footsteps by GboxMikeFozzy](https://opengameart.org/content/footsteps-0) and [Footsteps Leather, Cloth, Armor by HaelDB](https://opengameart.org/content/footsteps-leather-cloth-armor). Both are available under CC0. The sets use filtered subway, cloth and leather recordings with softened transients.
+- The new doll voices replace the previous shrieks and yelps with original vocal synthesis layered with howl, monster_03 and alien_04 from rubberduck's CC0 creature pack.
+
+## Loading bay update
+- The default steps use HaelDB cloth and GboxMikeFozzy subway recordings credited above, with softer attacks and randomized variations.
+- Doll calls now use four natural takes from [Female High Pitched Scream SFX by WuxiaScrub](https://opengameart.org/content/female-high-pitched-scream-sfx), CC0. Edited with filtering, room reverb and breath from rubberduck's CC0 pack. The old synthetic cries have been replaced.
+- Undertow and Wire are original synthesized game music. No reference soundtrack samples were used.
+- Original shopping trolley mesh and four wrist motion curves created for Last Service in Blender 4.3.

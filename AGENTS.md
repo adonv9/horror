@@ -18,7 +18,7 @@ First-person horror game. Godot 4.8, GDScript only, Forward+ renderer. No build 
 ## Rules from the owner
 - Nothing may pass through or float off anything else: bodies, props, signs, pipes, walls. Check after every placement.
 - No "butter" (smooth, plastic) graphics. Dirty, low-poly, grimy, wet. The mood to aim for is Cry of Fear. Never use files from that game.
-- Do not replace or redesign the monsters. All of them can be killed, for now.
+- Do not replace or redesign the monsters. The tall one is invulnerable.
 - No street lights; lamps only on walls. Tall city buildings. An open street with a shop you can walk into.
 - Dark, but never too dark to see. No second basement: the first one opens onto the street.
 - What the basement belongs to stays a mystery.
@@ -54,12 +54,16 @@ Baked files: `assets/real/dead/*.res` (the dead), `station_dress.scn` (tiles, ri
 Tests. The first group needs no window and can run side by side:
 - `godot --headless --fixed-fps 60 --audio-driver Dummy --path . -s t_play.gd -- 1` plays the whole game. Look for `END won`.
 - `-s t_room.gd` monsters in the first room. `-s t_debug.gd` the F1 menu.
-- `-s t_ends.gd` every station pipe and wire ends in something solid, signs touch walls. Six known ends are fine: two cross pipes joined to upright ones, two fan pipes.
+- `-s t_ends.gd` every station pipe and wire ends in something solid, signs touch walls. Check joints to upright pipes separately.
 - `-s t_through.gd` station pipes, wires and signs against props. `-s t_inside.gd` the same idea for the street.
 - With a window: `godot --audio-driver Dummy --resolution 1280x720 --path . -s t_pics.gd` writes `pic_*.jpg` (`-- in` or `-- out` for one level). `t_hands.gd` and `t_hit.gd` do the hands and monsters.
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
-## Now (2026-12-19)
-- Done: new look from Blender in both levels, 15 different dead people, new street fronts, full renderer, F1 menu, signs and pipes fixed. An automated run finishes the whole game.
-- Not checked: overlaps on the street (`t_inside.gd` has never finished a run) and speed since the new street went in. Before that it was about 5-6 ms a frame on an RTX 5060.
-- Known gaps: three lamp sounds (`assets/ballast0-2.wav`) have no confirmed licence and must be replaced before release. Wet floors reflect less than in the Blender pictures. The new renderer needs a better graphics card than the old one.
+## Now
+- Larch Square update. Keep the police route and yard in sync with t_play.gd. Six street closures sit in front of return facades. Town window batches split the glass surface from its frame. Train and shop panes use Station.glazing. Game.strike checks the nearest reachable pane before dealing damage.
+- Train tunnels and service walks are scenery beyond the platform. Hall pillars are tiled and station lighting uses paired strips. The two steam valve assemblies in dressing.gd still trigger pipe joint warnings in t_ends and t_through.
+- Loading bay update. Undertow for exploration, Wire for release and the escape, Slow Dread on the rush. Metal Pulse and Fast Pursuit alternate randomly on walkers. Default steps B, walker A, doll B.
+- Blender wrist keyframes are sampled in assets/wrist_paths.json. The two overhead patrols are now ground crawlers. Guarded side lanes branch from the escape route.
+- Night update on bb87ed5. Hold right mouse to aim, R to reload a held pistol, B to fit a battery. `soundtrack.gd` selects footsteps A–D and voices A–C by index. The music in the game is original.
+- Three tall ones and three additional outdoor dolls. Phone call locks input. Four dolls in the yard track your position, then chase you through the north passage. The automated run reached the end with health assists.
+- Check Forward+ on real hardware, mix by ear and playtest the chase. The street overlap test timed out. Three earlier lamp sounds (ballast0-2.wav) still need licence confirmation or replacement before release.

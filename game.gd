@@ -10,6 +10,10 @@ var station := Station.new()
 var player := Player.new()
 var creatures: Array[Stalker] = []
 var ambience := AudioStreamPlayer.new()
+var sound_rng := RandomNumberGenerator.new()
+var last_sole := -1
+var underscore := AudioStreamPlayer.new()
+var chase := AudioStreamPlayer.new()
 var steps := AudioStreamPlayer.new()
 var mode := "play"
 var has_card := false
@@ -25,7 +29,8 @@ var wounds := preload("res://wounds.gd").new()
 var pickup_sound := AudioStreamPlayer.new()
 var locker := preload("res://locker.gd").new()
 var hint := Label.new()
-const BOOTS := [preload("res://assets/real/sound/step-1.wav"),preload("res://assets/real/sound/step-2.wav")]
+const Sound := preload("res://soundtrack.gd")
+var boots: Array[AudioStream] = []
 var waking := preload("res://waking.gd").new()
 var cutscene := preload("res://cutscene.gd").new()
 var brightness := preload("res://brightness.gd").new()
@@ -73,7 +78,17 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_color",Color("#c1c6be"))
 	hint.add_theme_constant_override("outline_size",3)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	steps.stream = BOOTS[0]
+	for i in 6:
+		boots.append(load("res://assets/sole%d%d.ogg" % [Sound.FOOT,i]))
+	steps.stream = boots[0]
+	steps.max_polyphony = 2
+	sound_rng.randomize()
+	for track in Sound.PURSUITS + [Sound.DREAD,Sound.WIRE,Sound.UNDERTOW]:
+		track.loop = true
+	chase.volume_db = -42.
+	add_child(chase)
+	add_child(underscore)
+	underscore.volume_db = -48.
 	steps.volume_db = -19.0
 	add_child(steps)
 	layer.add_child(story)
@@ -129,12 +144,16 @@ func spawn_station_creatures() -> void:
 	spawn_creature(station.locations.T, [Vector2i(9, 13), Vector2i(13, 11), Vector2i(17, 7)], 1)
 	spawn_creature(
 		Vector2i(3, 8), [Vector2i(1, 7), Vector2i(1, 3), Vector2i(5, 5), Vector2i(3, 7), Vector2i(1, 11)],
-		Stalker.CEILING_ZOMBIE, PI
+		1, PI
 	)
+	creatures[-1].active = true
+	creatures[-1].show()
 	spawn_creature(
 		Vector2i(17, 7), [Vector2i(17, 3), Vector2i(13, 1), Vector2i(15, 5), Vector2i(13, 11), Vector2i(12, 13)],
-		Stalker.CEILING_ZOMBIE
+		1
 	)
+	creatures[-1].active = true
+	creatures[-1].show()
 
 
 # Swap the whole level and put the player at its start.
@@ -197,6 +216,8 @@ func enter_town(saved := {}) -> void:
 	ambience.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	ambience.stream.loop_end = 12 * 44100
 	ambience.play()
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0
 	station.arrive(self)
 	if first:
 		play_scene(story.street(station), func() -> void:
@@ -288,6 +309,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_E:
 			toggle_pocket()
 		KEY_R:
+			if player.loadout.selected == Player.Loadout.PISTOL and not player.pocket.raised:
+				player.loadout.reload()
+			else:
+				recharge()
+		KEY_B:
 			recharge()
 		KEY_H:
 			use_medkit()
@@ -404,7 +430,7 @@ func prompt() -> String:
 	if health <= 2 and can_heal():
 		return "[H]  Use medkit"
 	if can_charge() and (player.loadout.selected == Player.Loadout.PHONE or player.battery < Player.FULL_CHARGE*.15):
-		return "[R]  Fit spare battery"
+		return "[B]  Fit spare battery" if player.loadout.selected == Player.Loadout.PISTOL else "[R]  Fit spare battery"
 	if player.torch_on and player.battery <= 0:
 		return "Battery dead"
 	return ""
@@ -450,18 +476,21 @@ func _physics_process(delta: float) -> void:
 		story.finish(story.ENDING)
 		get_tree().create_timer(4.2).timeout.connect(func() -> void:
 			if mode == "won":
-				pickup_sound.stream = preload("res://assets/real/sound/giggle.wav")
+				pickup_sound.stream = Stalker.WHISPERS[Sound.DOLL]
 				pickup_sound.play())
 		return
 	if not Debug.on.calm:
 		nursery.tick(delta)
 	var danger := false
+	var pursued := false
 	for creature in creatures:
 		if Debug.on.calm:
 			break
 		if locker and locker.handle(creature,delta):
 			continue
 		creature.hunt(player, delta)
+		if creature.variant == 0 and creature.chasing and not creature.slain:
+			pursued = true
 		if creature.variant == Stalker.CEILING_ZOMBIE and creature.chasing and not creature.active and not creature.slain:
 			station.break_near(creature.shell.global_position)
 		if creature.chasing and creature.position.distance_to(player.position) < 7:
@@ -470,14 +499,53 @@ func _physics_process(delta: float) -> void:
 			return
 	# Pull room tone back during a pursuit so the player can locate the threat.
 	ambience.volume_db = move_toward(ambience.volume_db, -24.0 if danger else -16.0, delta * (9.0 if danger else 2.0))
+	var finale: bool = station.stage == 3 and station.yard.state == station.yard.CHASE
+	var release: bool = station.stage == 3 and station.step == station.DARK
+	update_underscore(release or finale, pursued, delta)
+	update_score(pursued, finale, delta)
 	var footstep := floori(player.step_phase / PI)
 	if footstep != last_footstep:
 		last_footstep = footstep
-		if steps.stream:
-			steps.stream = BOOTS[footstep%2]
-			steps.volume_db = -9.0 if player.sprinting else -14.0
-			steps.pitch_scale = 0.90 + float(footstep % 4) * 0.07
-			steps.play()
+		var choice := sound_rng.randi_range(0, boots.size()-2)
+		if choice >= last_sole and last_sole >= 0:
+			choice += 1
+		last_sole = choice
+		steps.stream = boots[choice]
+		steps.volume_db = (-10.0 if player.sprinting else -14.0) + sound_rng.randf_range(-1.,1.)
+		steps.pitch_scale = sound_rng.randf_range(.976,1.025) * (1.055 if player.sprinting else 1.)
+		steps.play()
+
+
+func update_underscore(event: bool, walker: bool, delta: float) -> void:
+	var cue: AudioStream = Sound.WIRE if event else Sound.UNDERTOW
+	if underscore.stream != cue or not underscore.playing:
+		underscore.stream = cue
+		underscore.volume_db = -24. if event else -42.
+		underscore.play()
+	var target := -15. if event else (-41. if walker else -27.)
+	if event and chase.stream == Sound.DREAD and chase.playing and chase.get_playback_position() < .75:
+		target = -26.
+	underscore.volume_db = move_toward(underscore.volume_db,target,delta*18.)
+
+
+func update_score(pursued: bool, finale: bool, delta: float) -> void:
+	# A brief break in line of sight keeps the same cue until the fade ends.
+	if finale and (chase.stream != Sound.DREAD or not chase.playing):
+		chase.stream = Sound.DREAD
+		chase.volume_db = -20.
+		chase.play()
+	elif pursued and not finale and (not chase.playing or chase.stream == Sound.DREAD):
+		chase.stream = Sound.PURSUITS[sound_rng.randi_range(0,1)]
+		chase.volume_db = -39.
+		chase.play()
+	var playing_score := finale or pursued
+	var target := -9. if pursued else -48.
+	if finale:
+		# Lead with the sting, then clear space for Wire and the four voices.
+		target = -12. if chase.get_playback_position() < .75 else -44.
+	chase.volume_db = move_toward(chase.volume_db,target,delta*(61. if playing_score else 20.))
+	if not playing_score and chase.volume_db <= -47.:
+		chase.stop()
 
 
 func _process(_delta: float) -> void:
@@ -577,6 +645,8 @@ func strike(damage: int) -> void:
 			continue
 		target = creature
 		reach = depth
+	if station.strike_window(eye, forward, reach):
+		return
 	if not target and station.stage == 3 and station.girl.struck(eye, forward, damage):
 		return
 	if target:
@@ -677,6 +747,17 @@ func set_mode(value: String) -> void:
 	station.dressing.pause_effects(mode != "play")
 	wounds.pulse.stream_paused = mode != "play"
 	player.enabled = mode == "play"
+	underscore.stream_paused = mode != "play"
+	chase.stream_paused = mode != "play"
+	if mode in ["dead","won","transition"]:
+		underscore.stop()
+		chase.stop()
+	for tween in [player.loadout.motion,player.loadout.fetch,player.loadout.blade_motion]:
+		if tween and tween.is_valid():
+			if player.enabled:
+				tween.play()
+			else:
+				tween.pause()
 	interaction_requested = false
 	if player.enabled and not ambience.playing:
 		ambience.play()

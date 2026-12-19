@@ -200,9 +200,19 @@ func add_supply_stand(cell: Vector2i, _color: Color) -> Node3D:
 	var shelf := at(cell) + out * 1.18
 	pickup.position = shelf + Vector3.UP * 0.79
 	add_child(pickup)
+	if stage == 3:
+		if wall_side == Vector2i.ZERO or (cell.x + cell.y) % 2 == 0:
+			pickup.position.y = .020 if indoors(cell) else .035
+		else:
+			var steel := scanned("rusty_metal_04", Color("#736b60"), 1.2, false)
+			var span := Vector3(.84,.046,.64) if out.z else Vector3(.64,.046,.84)
+			box(self, shelf + out*.10 + Vector3.UP*.737, span, steel)
+			for signum in [-1,1]:
+				box(self, shelf + out*.34 + out.cross(Vector3.UP)*signum*.27 + Vector3.UP*.60, Vector3(.08,.23,.08), steel)
+		return pickup
 	# Whatever was to hand: a stool, a crate, stacked crates, a cupboard or a table.
 	var turn := atan2(-out.x, -out.z)
-	match (cell.x * 3 + cell.y * 2) % (3 if stage == 3 else 5):
+	match (cell.x * 3 + cell.y * 2) % 5:
 		0:
 			prop(self, "metal_stool_01", shelf, .864).rotation.y = cell.x * 1.7
 		1:
@@ -316,22 +326,29 @@ func add_access_panel(spot: Vector3, offset: Vector2i) -> void:
 	panel.add_child(face)
 
 
+var fixtures: Array[Vector3] = []
+
 func fixture(spot: Vector3, color: Color, strength: float) -> void:
+	for other in fixtures:
+		if other.distance_to(spot) < 4.5:
+			return
+	fixtures.append(spot)
 	strength = minf(strength,.28) * 3.4
-	# An enamel work lamp on a short chain. The glowing lens below it can be broken.
-	prop(self, "hanging_industrial_lamp", spot + Vector3.UP * 2.92, .42, Color("#8d8a78"))
-	var tube := material(color,1.65)
-	var glass := MeshInstance3D.new()
-	var globe := SphereMesh.new()
-	globe.height = .085
-	globe.radius = .082
-	glass.mesh = globe
-	glass.material_override = tube
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	glass.position = spot+Vector3.UP*2.375
+	# Parallel diffusers in a shallow steel tray, aligned with the passage.
+	var glass := Node3D.new()
 	add_child(glass)
+	glass.position = spot + Vector3.UP * 2.795
+	var cell := cell_at(spot)
+	if not walkable(cell + Vector2i.RIGHT) and not walkable(cell + Vector2i.LEFT):
+		glass.rotation.y = PI / 2
+	var tray := box(self, glass.position + Vector3.UP * .075, Vector3(1.58,.10,.36), architecture.trim)
+	tray.rotation.y = glass.rotation.y
+	var tube := material(color,1.65)
+	for side in [-1,1]:
+		box(glass, Vector3(0,0,.082*side), Vector3(1.46,.052,.095), tube)
+		box(tray, Vector3(.753*side,-.068,0), Vector3(.05,.07,.34), architecture.pipe)
 	var light := OmniLight3D.new()
-	light.position = glass.position
+	light.position = glass.position + Vector3.DOWN * .18
 	light.light_color = color
 	light.light_energy = strength
 	light.omni_range = 5.4
@@ -878,7 +895,7 @@ func add_start_room() -> void:
 		box(self,Vector3(1.6,1.15,3.2+side*.69),Vector3(.33,2.3,.09),architecture.trim,true)
 		long_pipe(self,center+Vector3(0,2.62,side*2.13),5.75,.13)
 	box(self,Vector3(1.6,2.61,3.2),Vector3(.31,.73,1.42),architecture.trim,true)
-	fixture(center+Vector3(.48,0,.62),Color("#cba77e"),.26)
+	fixture(center+Vector3(-.44,0,0),Color("#cba77e"),.26)
 	box(self,Vector3(-1.2,.43,1.25),Vector3(2.25,.12,.52),architecture.pipe,true)
 	get_child(-1).hide()
 	for x in [-1.79,-.61]:
@@ -901,17 +918,44 @@ func splash(hit: Vector3, direction: Vector3) -> void:
 	var spray := CPUParticles3D.new()
 	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var bead := SphereMesh.new()
-	bead.radius = .016
-	bead.height = .061
+	bead.radius = .006
+	bead.height = .023
 	bead.radial_segments = 6
 	bead.rings = 3
-	bead.material = material(Color("#790d0a"),.12)
+	bead.material = material(Color("#490507"))
+	var mist := CPUParticles3D.new()
+	var cloud := QuadMesh.new()
+	cloud.size = Vector2(.18,.15)
+	var tint := material(Color("#4b0807a2"))
+	tint.albedo_texture = preload("res://assets/mist.png")
+	tint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tint.vertex_color_use_as_albedo = true
+	cloud.material = tint
+	mist.mesh = cloud
+	mist.one_shot = true
+	mist.amount = 18
+	mist.lifetime = .35
+	mist.explosiveness = .94
+	mist.gravity = Vector3.DOWN*4.2
+	mist.direction = -direction
+	mist.spread = 56
+	mist.initial_velocity_min = .32
+	mist.initial_velocity_max = 1.55
+	mist.scale_amount_min = .24
+	mist.scale_amount_max = 1.5
+	mist.color_ramp = Gradient.new()
+	mist.color_ramp.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	mist.position = hit
+	add_child(mist)
+	mist.finished.connect(mist.queue_free)
+	mist.restart()
 	spray.mesh = bead
-	spray.amount = 43
+	spray.amount = 68
 	spray.one_shot = true
 	spray.explosiveness = 1
 	spray.direction = (-direction + Vector3.UP*.46).normalized()
-	spray.spread = 85
+	spray.spread = 53
 	spray.initial_velocity_min = .7
 	spray.initial_velocity_max = 3.1
 	spray.gravity = Vector3.DOWN*8.6
@@ -923,3 +967,105 @@ func splash(hit: Vector3, direction: Vector3) -> void:
 	add_child(spray)
 	spray.finished.connect(spray.queue_free)
 	spray.restart()
+
+# Window transforms are in station space. Keep the glass separate from the
+# permanent frames. Only a struck bay leaves the renderer's instance batch.
+var windows: Array[Dictionary] = []
+
+func glazing(parent: Node3D, center: Vector3, size: Vector3, finish: Material, recess := 0.0, angle := 0.0) -> void:
+	var pane := box(parent,center,size,finish)
+	pane.rotation.y = angle
+	var pose := global_transform.affine_inverse() * pane.global_transform
+	windows.append({"pose":pose,"half":size*.5,"node":pane,"recess":recess})
+
+
+func strike_window(eye: Vector3, direction: Vector3, reach: float) -> bool:
+	if windows.is_empty():
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(eye, eye + direction*reach, 5)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var stop := reach if hit.is_empty() else eye.distance_to(hit.position)
+	var nearest := -1
+	var start := to_local(eye)
+	var travel := global_basis.inverse() * direction
+	for i in windows.size():
+		var pane := windows[i]
+		var pose: Transform3D = pane.pose
+		var incidence := pose.basis.z.dot(travel)
+		if absf(incidence) < .001:
+			continue
+		var distance := (pose.origin-start).dot(pose.basis.z)/incidence
+		if distance <= 0 or distance > reach or (distance-stop)*absf(incidence) > pane.recess + .01:
+			continue
+		var point := pose.inverse() * (start+travel*distance)
+		if absf(point.x)>pane.half.x or absf(point.y)>pane.half.y:
+			continue
+		nearest = i
+		reach = distance
+	if nearest < 0:
+		return false
+	var broken: Dictionary = windows.pop_at(nearest)
+	if broken.has("batch"):
+		broken.batch.set_instance_transform(broken.index, Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+	else:
+		broken.node.free()
+	glass_fragments(broken.pose,broken.half,start+travel*reach)
+	return true
+
+
+func glass_fragments(pose: Transform3D, half: Vector3, point: Vector3) -> void:
+	var sound := AudioStreamPlayer3D.new()
+	add_child(sound)
+	sound.position = point
+	sound.stream = preload("res://assets/real/sound/glass.wav")
+	sound.unit_size = 6
+	sound.pitch_scale = randf_range(.89,1.15)
+	sound.finished.connect(sound.queue_free)
+	sound.play()
+	var edge := material(Color(.55,.72,.76,.58))
+	edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	edge.cull_mode = BaseMaterial3D.CULL_DISABLED
+	edge.roughness = .17
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,edge)
+	mesh.surface_set_normal(Vector3.BACK)
+	for side in [-1,1]:
+		for vertical in [true,false]:
+			var width := half.y if vertical else half.x
+			var offset := -width
+			while offset < width:
+				var end := minf(width,offset+randf_range(.045,.31))
+				if randf()>.24:
+					var peak := randf_range(offset,end)
+					var depth := randf_range(.013,.18)
+					for v in [Vector3(offset,0,0),Vector3(end,0,0),Vector3(peak,depth,.016)]:
+						mesh.surface_add_vertex(Vector3(side*(half.x-v.y),v.x,v.z) if vertical else Vector3(v.x,side*(half.y-v.y),v.z))
+				offset = end
+	mesh.surface_end()
+	var rim := MeshInstance3D.new()
+	rim.mesh = mesh
+	rim.transform = pose
+	add_child(rim)
+	var chips := CPUParticles3D.new()
+	var shard := ImmediateMesh.new()
+	shard.surface_begin(Mesh.PRIMITIVE_TRIANGLES,edge)
+	shard.surface_set_normal(Vector3.BACK)
+	for v in [Vector3(-.6,.6,0),Vector3(.1,-1,.2),Vector3(.65,.45,0)]:
+		shard.surface_add_vertex(v)
+	shard.surface_end()
+	chips.mesh = shard
+	chips.amount = 28
+	chips.lifetime = .68
+	chips.one_shot = true
+	chips.explosiveness = 1
+	chips.direction = Vector3.UP
+	chips.spread = 108
+	chips.initial_velocity_min = 1
+	chips.initial_velocity_max = 3
+	chips.scale_amount_min = .025
+	chips.scale_amount_max = .09
+	chips.angular_velocity_max = 640
+	chips.position = point
+	add_child(chips)
+	chips.finished.connect(chips.queue_free)
+	chips.emitting = true

@@ -18,7 +18,7 @@ func face(p):
 	g.player.rotation.y=atan2(-d.x,-d.z); g.player.camera.rotation=Vector3(atan2(d.y,Vector2(d.x,d.z).length()),0,0)
 func threat():
 	for c in g.creatures:
-		if not c.slain and c.visible and c.active and c.shell.position.y<1 and c.position.distance_to(g.player.position)<2.5: return c.hit_point()
+		if c.variant != 4 and not c.slain and c.visible and c.active and c.shell.position.y<1 and c.position.distance_to(g.player.position)<2.5: return c.hit_point()
 	if g.station.stage==3 and g.station.girl.out and not g.station.girl.dead and g.station.girl.position.distance_to(g.player.position)<1.7: return g.station.girl.position+Vector3.UP*.95
 	return null
 func care():
@@ -75,20 +75,17 @@ func run():
 	await go(l.O,40,Vector3(-.3,0,0)); await use(s.payphone,"") ; await wait(21); print("step ",s.step," girl out ",s.girl.out)
 	await go(l.J,40,Vector3(.1,0,.2)); await use(s.cell_key,"key"); await go(l.T,30,Vector3(-.2,0,0)); await use(s.door_handle(),"")
 	var before=saves; g.player.rotation.y=-PI/2; await go(l.T,3,Vector3(3.4,0,0)); print("YARD state ",s.yard.state," creatures ",g.creatures.size()," mode ",g.mode)
-	for i in 1500:
-		if s.yard.state==s.yard.WAITING: break
-		await step()
-	if OS.get_cmdline_user_args().has("slow"): await wait(11); print("too slow: hp ",g.health," ",g.mode)
-	for i in 400:
-		if s.yard.state>=s.yard.TURNING: break
-		face(s.yard.girl.global_position+Vector3.UP*.9); await step(); await step()
-		if g.hint.text: await click()
-	print("TURNED state ",s.yard.state," hint '",g.hint.text,"'"); await wait(6)
-	var y=s.yard; face(y.origin+Vector3(9,1.5,0))
-	for i in 900:
-		if g.mode!="play": break
-		var me=g.player.position; var aim=y.origin+Vector3(13,1.57,0)
-		if absf(me.z-y.girl.position.z)<.7 and me.x<y.girl.position.x and y.girl.position.x-me.x<1.6: aim=me+Vector3(.6,1.57,1.2 if me.z>=y.girl.position.z else -1.2)
-		face(aim); key(KEY_W,true); await step()
+	var y = s.yard
+	for point in [y.origin+Vector3(8.4,0,0)] + y.path:
+		for frame in 200:
+			if g.mode != "play" or g.player.position.distance_to(point) < .22: break
+			key(KEY_SHIFT,y.state==y.CHASE)
+			face(point+Vector3.UP*1.57)
+			key(KEY_W,true)
+			await step()
+			if OS.get_cmdline_user_args().has("slow") and y.state==y.CHASE:
+				key(KEY_W,false)
+				await wait(3)
+	key(KEY_SHIFT,false)
 	key(KEY_W,false); print("END ",g.mode," hp ",g.health," would have died ",saves," card ",g.story.ENDING.substr(0,5)," checkpoint left ",root.has_meta("checkpoint"))
 	await wait(5); quit()

@@ -205,16 +205,14 @@ func clutter(cell:Vector2i,side:Vector2i,id:String,x:float,z:float,tint:=Color("
 			if not "rust" in part.name: part.hide()
 
 func fan(root:Node3D) -> void:
-	# A dead ventilation unit on the wall, with the rust it has bled below it.
-	var unit: Node3D=station.piece(root,"exterior_aircon_unit","rusted",Vector3(0,1.62,.23),Color("#85827a"))
-	unit.scale=Vector3.ONE*1.25
-	# Its pipe rises from the top of the unit into the ceiling.
-	var shell:=AABB()
-	for mesh:MeshInstance3D in ([unit] if unit.mesh else [])+unit.find_children("*","MeshInstance3D",true,false):
-		var part:AABB=(root.global_transform.affine_inverse()*mesh.global_transform)*mesh.mesh.get_aabb()
-		shell=part if not shell.size else shell.merge(part)
-	station.long_pipe(root,Vector3(shell.get_center().x+.2,(shell.end.y+2.97)*.5,shell.get_center().z),2.97-shell.end.y,.07).rotation=Vector3.ZERO
-	stain(root,"streaks",Vector3(0,.62,.012),Vector2(1.1,1.31),Color("#3b271dc4"))
+	var iron: Material = station.scanned("rusty_metal_04",Color("#726c5e"),1.2,false)
+	station.box(root,Vector3(0,2.14,.041),Vector3(1.13,.66,.08),station.material(Color("#0c0e0e")))
+	for i in 10:
+		station.box(root,Vector3(0,1.88+i*.058,.114),Vector3(1.06,.029,.094),iron).rotation.x=.42
+	for x in [-.55,.55]:
+		station.box(root,Vector3(x,2.14,.086),Vector3(.048,.65,.16),iron)
+	for y in [1.84,2.44]:
+		station.box(root,Vector3(0,y,.09),Vector3(1.1,.048,.17),iron)
 
 func speaker(root:Node3D,p:Vector3,stream:AudioStream,db:float) -> AudioStreamPlayer3D:
 	var source:=AudioStreamPlayer3D.new()
@@ -303,6 +301,10 @@ func pause_effects(paused:bool) -> void:
 
 func blood(hit:Vector3,direction:Vector3) -> void:
 	var drop:=Vector3(hit.x,-.003+rng.randf_range(0,.002),hit.z)
+	var floor_ray := PhysicsRayQueryParameters3D.create(drop+Vector3.UP*.35,drop+Vector3.DOWN*.5,1)
+	var surface := get_world_3d().direct_space_state.intersect_ray(floor_ray)
+	if not surface.is_empty():
+		drop.y = surface.position.y + rng.randf_range(.003,.005)
 	var size:=rng.randf_range(.41,.89)
 	marks.append(stain(self,"spatter",drop,Vector2(size,size*1.41),Color("#700906f5"),true,rng.randf_range(-PI,PI)))
 	var query:=PhysicsRayQueryParameters3D.create(hit,hit+direction*2.15,1)

@@ -48,7 +48,7 @@ const CALL := [
 	["Are you at the police station?  Don't answer.  It listens.", 4.0],
 	["Every officer on shift went down to the platform.\nI counted them onto the train.", 4.4],
 	["There was one doll left over.  I put her in your cell.", 3.8],
-	["Is she still facing the wall?", 3.2],
+	["Do you hear the lock? Stay on the line.", 3.2],
 ]
 const ARRIVAL := [
 	["Larch Street.  Still 02:17.", 3.2],
@@ -103,13 +103,13 @@ func _ready() -> void:
 	var sky := Environment.new()
 	var clouds := PanoramaSkyMaterial.new()
 	clouds.panorama = load("res://assets/real/sky/kloppenheim_02_puresky.hdr")
-	clouds.energy_multiplier = .22
+	clouds.energy_multiplier = .135
 	sky.sky = Sky.new()
 	sky.sky.sky_material = clouds
 	sky.background_mode = Environment.BG_SKY
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#8797ad")
-	sky.ambient_light_energy = .72
+	sky.ambient_light_energy = .265
 	sky.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	sky.fog_enabled = true
 	sky.fog_light_color = Color("#1b242a")
@@ -124,9 +124,12 @@ func _ready() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.rotation = Vector3(-.85, .65, 0)
 	moon.light_color = Color("#93a9c9")
-	moon.light_energy = 1.9
+	moon.light_energy = .81
 	moon.light_cull_mask = MOONLIT
-	moon.shadow_enabled = Mood.full()
+	moon.shadow_enabled = true
+	moon.shadow_bias = .045
+	moon.shadow_normal_bias = 1.05
+	moon.directional_shadow_fade_start = .82
 	moon.directional_shadow_max_distance = 70
 	add_child(moon)
 
@@ -157,6 +160,23 @@ func _ready() -> void:
 	for item: GeometryInstance3D in outside.find_children("*", "GeometryInstance3D", true, false):
 		item.layers |= MOONLIT
 	add_child(dressing)
+	for source: Light3D in find_children("*", "Light3D", true, false):
+		if source is DirectionalLight3D:
+			continue
+		circuits.append([source, source.light_energy if source != red else .9, circuits.size() * 1.731])
+
+var circuits := []
+
+func surge() -> void:
+	for row in circuits:
+		var bulb: Light3D = row[0]
+		if not is_instance_valid(bulb) or bulb.light_energy <= 0:
+			continue
+		var t: float = clock + row[2]
+		var power := .71 + .14*sin(16*t) + .09*sin(39*t)
+		if sin(t*2.7) + cos(7.6*t) > 1.18 or fmod(t,5.23) < .13:
+			power *= .08
+		bulb.light_energy = row[1] * power
 
 
 func build_rooms(shop: bool) -> void:
@@ -261,6 +281,9 @@ func flush_batches() -> void:
 				mesh.surface_set_material(i, sample.get_surface_override_material(i))
 			dressed[look] = mesh
 			sample.free()
+		if key[1].begins_with("window_centered_"):
+			window_batch(dressed[look],1,batches[key])
+			continue
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = dressed[look]
@@ -269,13 +292,13 @@ func flush_batches() -> void:
 			many.set_instance_transform(i, batches[key][i])
 		var item := MultiMeshInstance3D.new()
 		item.multimesh = many
-		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key[4] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(outside if key[4] else self).add_child(item)
 	batches.clear()
 
 
 func build_block() -> void:
-	var asphalt := scanned("cobblestone_floor_04", Color("#7b7f81"), .42)
+	var asphalt := scanned("asphalt_02", Color("#53585a"), .34)
 	var paving := scanned("concrete_pavement", Color("#868a8b"), .42)
 	var setts := scanned("cobblestone_floor_04", Color("#85827c"), .30)
 	var middle := at(Vector2i(14, 11))
@@ -306,13 +329,19 @@ func build_block() -> void:
 			house(Vector2i(27 + i, row[0]), row[1])
 		for column in [[4, Vector2i.LEFT], [6, Vector2i.RIGHT], [21, Vector2i.LEFT], [23, Vector2i.RIGHT]]:
 			house(Vector2i(column[0], 1 - i), column[1])
-	var barriers := [[0.35, 8.5, PI * .5, 4], [27.65, 8.5, PI * .5, 4], [0.35, 19, PI * .5, 3], [27.65, 19, PI * .5, 3], [5, .4, 0.0, 3], [22, .4, 0.0, 3]]
-	for line in barriers:
-		for i in line[3] * 2:
-			var along: float = (i - line[3] + .5) * 1.62
-			var spot := Vector3(line[0] * CELL, .03, line[1] * CELL) + (Vector3(0, 0, along) if line[2] > 0 else Vector3(along, 0, 0))
-			prop(outside, "concrete_road_barrier_02", spot, 1.0, Color("#8d8a82")).rotation.y = line[2] + .07 * sin(i * 2.7 + line[0])
-		invisible(Vector3(line[0] * CELL, 1.5, line[1] * CELL), Vector3(.6, 3, CELL * 5) if line[2] > 0 else Vector3(CELL * 4, 3, .6))
+	for row in [7,8,9,10,18,19,20]:
+		house(Vector2i(-4,row),Vector2i.LEFT)
+		house(Vector2i(32,row),Vector2i.RIGHT)
+	for col in [4,5,6,21,22,23]:
+		house(Vector2i(col,-4),Vector2i.UP)
+	# Continuous backing also hides the horizon at the joints between bays.
+	for x in [-15,105]:
+		block("brick",Vector3(x,10,44),Vector3(1,22,50))
+	for x in [16,70.4]:
+		block("brick",Vector3(x,10,-15),Vector3(11,22,1))
+	road_paint()
+	for end in [[.65,27.2,PI/2,0],[88.95,27.2,-PI/2,1],[.65,60.8,PI/2,2],[88.95,60.8,-PI/2,3],[16,.65,0,4],[70.4,.65,0,5]]:
+		wreck(Vector3(end[0],0,end[1]),end[2],end[3])
 	street_life()
 
 
@@ -381,6 +410,9 @@ func flush_parts() -> void:
 		dressed[str(item.name)] = mesh
 	kit.free()
 	for key: Array in parts:
+		if key[0] == "arch":
+			window_batch(dressed[key[0]],2,parts[key])
+			continue
 		pour(dressed[key[0]], null, parts[key])
 		outside.get_child(-1).set_meta("part", key[0])
 	parts.clear()
@@ -390,7 +422,7 @@ func flush_parts() -> void:
 func shade_lamp(front: Transform3D, sideways := 0.0, height := 0.0) -> void:
 	var spot := front * Vector3(sideways, 2.68 + height, .34)
 	for other: Vector3 in hung:
-		if other.distance_to(spot) < 8.0:
+		if other.distance_to(spot) < 14.0:
 			return
 	hung.append(spot)
 	fit(front, "lamp", height, sideways, 1.0)
@@ -398,15 +430,17 @@ func shade_lamp(front: Transform3D, sideways := 0.0, height := 0.0) -> void:
 	light.position = spot
 	light.rotation = Vector3(-PI * .5, 0, 0)
 	light.light_color = Color("#ffc27c")
-	light.light_energy = 5.5 if Mood.full() else 1.6
+	light.light_energy = 2.8 if Mood.full() else .85
 	light.light_volumetric_fog_energy = 1.6
 	light.light_specular = .5
+	light.shadow_enabled = true
+	light.distance_fade_shadow = 19.0
 	light.spot_range = 7.5
 	light.spot_angle = 74
 	light.spot_angle_attenuation = .7
 	light.spot_attenuation = 1.2
 	light.distance_fade_enabled = true
-	light.distance_fade_begin = 55
+	light.distance_fade_begin = 28
 	light.distance_fade_length = 12
 	outside.add_child(light)
 
@@ -435,7 +469,7 @@ func street_life() -> void:
 		box(outside, Vector3(gutter[0] * CELL, -.010, gutter[1] * CELL), Vector3(.65, .012, .24), material(Color("#1b1e20")))
 		for slot in 4:
 			box(outside, Vector3(gutter[0] * CELL - .24 + slot * .16, -.002, gutter[1] * CELL), Vector3(.07, .006, .17), material(Color("#4b5050")))
-	for pile in [["cardboard_box_01", 8.35, 6.66, .4, 1.3], ["cardboard_box_01", 8.62, 6.68, -.2, 1.0], ["plastic_crate_02", 18.35, 6.66, .6, 1.0], ["plastic_crate_02", 3.35, 10.36, .3, 1.0], ["cardboard_box_01", 12.35, 10.34, .5, 1.2], ["cardboard_box_01", 6.4, 17.66, -.4, 1.2], ["plastic_crate_02", 10.3, 17.66, .2, 1.0], ["cardboard_box_01", 14.3, 20.34, .2, 1.3], ["trashbag", 19.4, 6.68, .5, 1.1], ["trashbag", 19.62, 6.70, 2.0, 1.0], ["trashbag", 12.65, 17.68, 1.0, 1.1], ["trashbag", 4.3, 20.34, 2.2, 1.1], ["old_tyre", 25.2, 20.3, .4, 1.0], ["trashbag", 25.6, 6.68, 1.4, 1.1]]:
+	for pile in [["cardboard_box_01", 8.35, 6.66, .4, 1.3], ["cardboard_box_01", 8.62, 6.68, -.2, 1.0], ["plastic_crate_02", 18.35, 6.66, .6, 1.0], ["plastic_crate_02", 3.35, 10.36, .3, 1.0], ["cardboard_box_01", 12.35, 10.34, .5, 1.2], ["cardboard_box_01", 6.4, 17.66, -.4, 1.2], ["plastic_crate_02", 10.3, 17.66, .2, 1.0], ["cardboard_box_01", 14.3, 20.34, .2, 1.3], ["trashbag", 19.4, 6.68, .5, 1.1], ["trashbag", 19.62, 6.70, 2.0, 1.0], ["trashbag", 12.65, 17.68, 1.0, 1.1], ["trashbag", 4.3, 20.34, 2.2, 1.1], ["trashbag", 25.6, 6.68, 1.4, 1.1]]:
 		var item := prop(outside, pile[0], Vector3(pile[1] * CELL, .006, pile[2] * CELL), pile[4], Color("#77746c") if pile[0] != "trashbag" else Color("#666666"))
 		item.rotation.y = pile[3]
 	var random := RandomNumberGenerator.new()
@@ -464,10 +498,9 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 	var tint: Color = [Color("#b9a173"), Color("#8f786c"), Color("#9aa49b"), Color("#82978a"), Color("#737675"), Color("#b0a488"), Color("#97867c")][lot]
 	if police:
 		tint = Color("#8b7466")
-	# Only the first storeys are modelled. Everything above is a flat picture of
-	# the same wall, so a tower costs no more than a shed.
+	# Continue the same modular window bays up to the roof.
 	var floors := 4 if police else 3
-	var storeys: int = 8 if police else [11, 14, 9, 16, 12, 10, 15][lot] + posmod(cell.x / 9 + cell.y / 7, 3)
+	var storeys: int = 5 if police else [4, 7, 5, 8, 6, 4, 9][lot] + posmod(cell.x / 9 + cell.y / 7, 3)
 	var pick := posmod(run * 7 + cell.y * 5 + side.y * 3 + side.x, 6)
 	var way_up: bool = lanes[clampi(cell.y, 0, 21)][clampi(cell.x, 0, 28)] == "S"
 	# Some houses stand on a stone arcade, which lifts everything above it.
@@ -477,14 +510,29 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 	var tall := floors * 3.0 + lift
 	var open := entrance or shop
 	var base := 3.06 if open else (3.9 if arcade else 0.0)
-	block("dark", edge - normal * .42 + Vector3.UP * (tall + base) * .5, Vector3(CELL, tall - base, .4) if side.x == 0 else Vector3(.4, tall - base, CELL))
+	block("dark", edge - normal * .42 + Vector3.UP * (tall + base) * .5, Vector3(CELL-.52, tall - base, .32) if side.x == 0 else Vector3(.32, tall - base, CELL-.52))
 	if arcade:
-		block("dark", edge - normal * .80 + Vector3.UP * 1.95, Vector3(CELL, 3.9, .4) if side.x == 0 else Vector3(.4, 3.9, CELL))
-	tower(cell, side, edge, normal, tall, storeys, kit, tint, lot, run, lift)
+		block("dark", edge - normal * .80 + Vector3.UP * 1.95, Vector3(CELL-.54, 3.9, .36) if side.x == 0 else Vector3(.36, 3.9, CELL-.54))
+	tower(cell, side, edge, normal, tall, storeys, kit, tint, lot, lift)
 	if not open:
 		invisible(edge - normal * .2 + Vector3.UP * 2, Vector3(CELL, 4, .4) if side.x == 0 else Vector3(.4, 4, CELL))
+	# Cover outside seams with a recessed stone corner pier.
+	var tangent := Vector2i(-side.y,side.x)
+	for signum in [-1,1]:
+		var neighbor: Vector2i = cell + tangent*signum
+		if not shop and walkable(neighbor) and walkable(neighbor+side) and not indoors(neighbor+side):
+			var corner: Vector3 = edge + Vector3(tangent.x,0,tangent.y)*signum*(CELL*.5-.068)
+			block("brick",corner+Vector3.UP*(storeys*1.5+lift*.5),Vector3(.27,storeys*3.+lift,.27))
 	var front := Transform3D(Basis(Vector3.UP, atan2(normal.x, normal.z)), edge)
 	var trim := Color("#6a655e") if kit == FLATS else Color("#8a8a86")
+	if side == Vector2i.UP and cell.y == 7 and cell.x in [3,8,19,25]:
+		var shop_names := {3:"KING’S  ELECTRIC",8:"RIALTO   CINEMA",19:"POST  OFFICE",25:"HART  &  SONS"}
+		var paint := worn(Color("#663735") if cell.x in [8,19] else Color("#234740"))
+		var y := 3.28 if arcade else 2.67
+		enamel(outside,shop_names[cell.x],edge+Vector3(0,y,.31),0,Vector2(4.78,.52),Color("#ddd1ad"),paint)
+		box(outside,edge+Vector3(0,y-.37,.68),Vector3(4.84,.12,1.44),paint).rotation.x=.075
+		for i in 16:
+			box(outside,edge+Vector3((i-7.5)*.30,y-.51,1.38),Vector3(.30,.18,.05),paint if i%2 else material(Color("#736654")))
 	if shop:
 		pass
 	elif arcade:
@@ -531,13 +579,9 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 		var kind := "%s_0%d" % [width, 1 + (level + lot) % 2]
 		panel(front, kit, "wall_window_centered_" + kind, level * 3.0 + lift, tint)
 		panel(front, kit, "window_centered_" + kind, level * 3.0 + lift, trim)
-		# A light left on, here and there, behind a blind.
-		if posmod(run * 5 + level * 3 + side.y + lot * 2, 13) == 0:
-			var blind := box(outside, edge + normal * -.10 + Vector3.UP * (level * 3.0 + 1.35 + lift), Vector3(.9, 1.5, .02) if side.x == 0 else Vector3(.02, 1.5, .9), glow(Color("#b98a4c")))
-			blind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if level == 1 and not police and not shop and place in [1,2] and lot in [0,2,3,6]:
+			balcony(front,3.0+lift)
 	if kit == BRICK:
-		if not open and not way_up and pick in [1, 3, 4, 5]:
-			panel(front, kit, "base_standard_standard_01", 0, trim)
 		panel(front, kit, "cornice01_standard_standard_01", 2.95, trim)
 		panel(front, kit, "crown_standard_standard_01", storeys * 3.0 - .1, trim)
 	else:
@@ -549,27 +593,25 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 		drainpipe(front, -(CELL * .5 - .16) * signf(front.basis.x.dot(Vector3(absi(side.y), 0, absi(side.x)))), storeys * 3.0 + lift - .1)
 
 
-# The upper storeys: one flat wall picture per floor over a solid mass that
-# reaches back into the block, so a tall neighbour shows brick and not a gap.
-func tower(cell: Vector2i, side: Vector2i, edge: Vector3, normal: Vector3, from: float, storeys: int, kit: String, tint: Color, lot: int, run: int, lift: float) -> void:
+# Recess the backing on every side so it cannot cover adjacent window bays.
+func tower(cell: Vector2i, side: Vector2i, edge: Vector3, normal: Vector3, from: float, storeys: int, kit: String, tint: Color, lot: int, lift: float) -> void:
 	var deep := 1
 	for step in [2, 3]:
 		var behind: Vector2i = cell + side * step
 		if walkable(behind) and not indoors(behind) or behind.x in range(16, 20) and behind.y in range(3, 6):
 			break
 		deep = step
-	var size := deep * CELL
+	var size := deep * CELL - .72
 	var top := storeys * 3.0 + lift
-	var middle := edge - normal * (size * .5 + .06) + Vector3.UP * (from + top) * .5
-	block("brick", middle, Vector3(CELL, top - from, size) if side.x == 0 else Vector3(size, top - from, CELL))
+	var middle := edge - normal * (size * .5 + .32) + Vector3.UP * (from + top) * .5
+	block("brick", middle, Vector3(CELL-.02, top - from, size) if side.x == 0 else Vector3(size, top - from, CELL-.02))
 	var turn := Basis(Vector3.UP, atan2(normal.x, normal.z))
-	var look := "brick" if kit == BRICK else "flats"
+	var front := Transform3D(turn, edge)
+	var trim := Color("#6a655e") if kit == FLATS else Color("#8a8a86")
 	for level in range(roundi((from - lift) / 3.0), storeys):
-		sheet("%s_0%d" % [look, 1 + (level + lot) % 2], tint, Transform3D(turn, edge + normal * .02 + Vector3.UP * (level * 3.0 + 1.5 + lift)))
-		# Somebody left a light on. Nobody is home.
-		var chance := posmod(run * 31 + level * 17 + lot * 7 + cell.y * 13, 47)
-		if chance < 2:
-			sheet("lit", Color("#b98a4c") if chance else Color("#7f9a86"), Transform3D(turn.scaled_local(Vector3(.30, .46, 1)), edge + normal * .035 + Vector3.UP * (level * 3.0 + 1.5 + lift)))
+		var kind := ("medium" if kit == BRICK else "small") + "_0%d" % (1 + (level + lot) % 2)
+		panel(front, kit, "wall_window_centered_" + kind, level * 3.0 + lift, tint)
+		panel(front, kit, "window_centered_" + kind, level * 3.0 + lift, trim)
 
 
 # A lamp behind a blind: dim, and dark where the moon would otherwise whiten it.
@@ -603,7 +645,7 @@ func pour(mesh: Mesh, surface: Material, places: Array) -> void:
 	var item := MultiMeshInstance3D.new()
 	item.multimesh = many
 	item.material_override = surface
-	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	outside.add_child(item)
 
 
@@ -663,7 +705,7 @@ func street_car(spot: Vector3, heading: float, index: int) -> void:
 	var car := (STREET_CARS[index % STREET_CARS.size()] as PackedScene).instantiate() as Node3D
 	outside.add_child(car)
 	# The source sedans are 1.9 units long and centred at the origin.
-	car.position = spot + Vector3.UP * .73
+	car.position = spot + Vector3.UP * ([.308,.2968,.3017][index % 3] * 2.42)
 	car.rotation.y = heading
 	car.scale = Vector3.ONE * 2.42
 	for surface: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
@@ -692,24 +734,44 @@ func build_square() -> void:
 	for bench in [[17.4, 12.0, 0.0], [22.6, 12.0, 0.0], [17.4, 16.0, PI], [22.6, 16.0, PI]]:
 		var place := Vector3(bench[0] * CELL, .03, bench[1] * CELL)
 		obstacle("painted_wooden_bench", place, bench[2], Vector3(1.5, .9, .6), Color("#7b6e60"))
-	for box_spot in [[18.6, 12.0], [21.4, 12.0], [18.6, 16.0], [21.4, 16.0]]:
-		obstacle("planter_box_02", Vector3(box_spot[0] * CELL, .03, box_spot[1] * CELL), 0.0, Vector3(1.5, .6, .6), Color("#8a8378"), 1.25)
-	obstacle("wooden_picnic_table", Vector3(15.6 * CELL, .03, 12.6 * CELL), .22, Vector3(2.2, .8, 1.7), Color("#7d7266"))
-	obstacle("wooden_picnic_table", Vector3(24.0 * CELL, .03, 15.2 * CELL), -.5, Vector3(2.2, .8, 1.7), Color("#7d7266"))
-	for chair in [[16.7, 13.4, 1.1, 0.0], [14.9, 11.9, 2.6, 0.0], [23.2, 14.2, .4, PI * .5]]:
-		var seat := prop(outside, "plastic_monobloc_chair_01", Vector3(chair[0] * CELL, .03 + (.30 if chair[3] else 0.0), chair[1] * CELL), 1.0, Color("#8b8982"))
-		seat.rotation = Vector3(chair[3], chair[2], 0)
+	# A pair of closed market stalls along the eastern edge of the plaza.
+	for z in [39.5,50.1]:
+		var stall := Node3D.new()
+		outside.add_child(stall)
+		stall.position = Vector3(77,.006,z)
+		stall.rotation.y = -PI/2
+		var wood := scanned("dark_wooden_planks",Color("#726257"),.75)
+		var canvas := worn(Color("#753a31") if z<45 else Color("#30544a"))
+		box(stall,Vector3(0,.46,0),Vector3(3.35,.92,1.48),wood,true)
+		box(stall,Vector3(0,.94,0),Vector3(3.55,.09,1.62),architecture.pipe)
+		for x in [-1.6,1.6]:
+			for d in [-.67,.67]:
+				box(stall,Vector3(x,1.55,d),Vector3(.07,1.29,.07),architecture.pipe)
+		box(stall,Vector3(0,1.57,-.69),Vector3(3.24,1.28,.05),wood,true)
+		for i in 14:
+			var cloth: Material = canvas if i%2 else material(Color("#716958"))
+			for side in [-1,1]:
+				box(stall,Vector3((i-6.5)*.27,2.38,.54*side),Vector3(.27,.055,1.17),cloth).rotation.x=.38*side
+				box(stall,Vector3((i-6.5)*.27,2.08,1.065*side),Vector3(.27,.21,.045),cloth)
+		enamel(stall,"DAILY  PRESS" if z<45 else "FLOWER  MARKET",Vector3(0,1.73,-.64),0,Vector2(2.2,.35),Color("#dac8a0"))
+		prop(stall,"plastic_crate_02",Vector3(-1,.985,0),1.0,Color("#72766b"))
+		taken[cell_at(stall.position)] = true
+	for i in 3:
+		var step := 5.2 + i*.23
+		for side in [-1,1]:
+			box(outside,heart+Vector3(step*side,.007,0),Vector3(.12,.003,step*2),stone)
+			box(outside,heart+Vector3(0,.007,step*side),Vector3(step*2,.003,.12),stone)
 	# Nobody came back for the cars.
 	var car_index := 0
 	for car in [[9.6, 9.18, 0.04], [17.0, 7.84, -.03], [24.6, 9.2, .35], [3.1, 8.0, -.10], [7.4, 19.2, .03], [13.6, 18.82, -.05], [22.6, 19.3, .6]]:
-		var spot := Vector3(car[0] * CELL, 0, car[1] * CELL)
+		var spot := Vector3(car[0] * CELL, -.015, car[1] * CELL)
 		street_car(spot, PI * .5 + car[2], car_index)
 		car_index += 1
 		invisible(spot + Vector3.UP * .7, Vector3(4.4, 1.4, 1.8)).rotation.y = car[2]
 		for end in [-1.5, 0.0, 1.5]:
 			taken[cell_at(spot + Vector3(end, 0, 0))] = true
 	for side_car in [[5.15, 3.0, .05], [26.1, 13.0, -.06], [2.1, 13.4, .08]]:
-		var spot := Vector3(side_car[0] * CELL, 0, side_car[1] * CELL)
+		var spot := Vector3(side_car[0] * CELL, -.015, side_car[1] * CELL)
 		street_car(spot, side_car[2], car_index)
 		car_index += 1
 		invisible(spot + Vector3.UP * .7, Vector3(1.8, 1.4, 4.4)).rotation.y = side_car[2]
@@ -719,11 +781,6 @@ func build_square() -> void:
 		prop(outside, "trashbag", Vector3(bag[0] * CELL, .03, bag[1] * CELL), 1.0, Color("#666666")).rotation.y = bag[2] * 2.0
 	for cover in [[7.0, 8.8], [19.5, 9.2], [5.0, 5.4], [2.0, 16.6], [16.4, 19.1]]:
 		prop(outside, "water_manhole_cover", Vector3(cover[0] * CELL, 0, cover[1] * CELL), 1.0)
-	for unit in [[6.46, 14.62, 0.0], [11.2, 14.62, 0.0], [10.2, 15.38, PI]]:
-		var fan := piece(outside, "exterior_aircon_unit", "exterior_aircon_unit", Vector3(unit[0] * CELL, 2.5, unit[1] * CELL))
-		fan.rotation.y = unit[2]
-	for tyre in [[12.9, 15.36, .1], [13.05, 15.30, .9]]:
-		prop(outside, "old_tyre", Vector3(tyre[0] * CELL, .10, tyre[1] * CELL), 1.0, Color("#6c6b69")).rotation = Vector3(PI * .5, tyre[2], 0)
 	for cabinet in [[10.3, 10.34, PI], [17.4, 6.62, 0.0], [3.36, 16.2, -PI * .5]]:
 		prop(outside, "utility_box_02", Vector3(cabinet[0] * CELL, .03, cabinet[1] * CELL), 1.0, Color("#7d8177")).rotation.y = cabinet[2]
 	prop(outside, "hand_truck", Vector3(7.3 * CELL, .03, 14.72 * CELL), 1.0, Color("#837a70")).rotation.y = .3
@@ -804,7 +861,7 @@ func build_shop() -> void:
 	var door := at(Vector2i(7, 11)).x
 	var paint := scanned("dark_wooden_planks", Color("#4f6154"), .7)
 	var tile := scanned("long_white_tiles", Color("#6f7f74"), .8)
-	var glass := material(Color(.55, .62, .60, .10))
+	var glass := material(Color(.46, .57, .58, .24))
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = .08
 	glass.metallic_specular = .7
@@ -813,12 +870,13 @@ func build_shop() -> void:
 		var mid: float = (part[0] + part[1]) * .5
 		box(self, Vector3(mid, .28, front), Vector3(long, .58, .24), tile)
 		box(self, Vector3(mid, .60, front), Vector3(long, .06, .32), paint)
-		var pane := box(self, Vector3(mid, 1.58, front), Vector3(long, 1.92, .012), glass)
-		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		invisible(Vector3(mid, 1.5, front), Vector3(long, 3, .2))
+		invisible(Vector3(mid,.31,front),Vector3(long,.62,.22))
+		invisible(Vector3(mid,2.76,front),Vector3(long,.50,.22))
 		var bars := roundi(long / 1.5)
+		for i in bars:
+			glazing(self,Vector3(part[0]+long*(i+.5)/bars,1.57,front),Vector3(long/bars-.07,1.88,.012),glass)
 		for i in bars + 1:
-			box(self, Vector3(part[0] + long * i / bars, 1.5, front), Vector3(.07, 2.0, .10), paint)
+			box(self, Vector3(part[0] + long * i / bars, 1.5, front), Vector3(.07, 2.0, .10), paint,true)
 	for side in [-1, 1]:
 		box(self, Vector3(door + side * .62, 1.25, front), Vector3(.10, 2.5, .16), paint)
 	box(self, Vector3(west + wide * .5, 2.76, front), Vector3(wide, .50, .22), paint)
@@ -834,11 +892,11 @@ func build_shop() -> void:
 		box(hinge, Vector3(frame[0], frame[1], 0), Vector3(frame[2], frame[3], .045), paint)
 	for rail in [.10, 1.0, 2.33]:
 		box(hinge, Vector3(-.55, rail, 0), Vector3(1.0, .12, .045), paint)
-	box(hinge, Vector3(-.55, 1.68, 0), Vector3(.92, 1.24, .01), glass)
+	glazing(hinge, Vector3(-.55, 1.68, 0), Vector3(.92, 1.24, .01), glass)
 	prop(self, "WetFloorSign_01", Vector3(door - .95, 0, front + .75), 1.0, Color("#97885a")).rotation.y = .5
 
 	var room := at(Vector2i(7, 12))
-	shop_lamps = [pendant(room + Vector3(-4.6, 0, -1.7), .95), pendant(room + Vector3(1.4, 0, .2), .8, 7.5), pendant(room + Vector3(5.6, 0, 2.6), 0.0)]
+	shop_lamps = [pendant(room + Vector3(.2, 0, .2), .75, 7.5)]
 	# Three aisles, picked over.
 	var random := RandomNumberGenerator.new()
 	random.seed = 217
@@ -863,7 +921,8 @@ func build_shop() -> void:
 	prop(self, "television_02", till + Vector3(1.05, .965, -.05), .85, Color("#77736b")).rotation.y = .4
 	stock("russian_food_cans_01", "can_fish", till + Vector3(.48, .965, .16), .4, 1.6, Color("#9b927f"))
 	stock("wine_bottles_01", "bordeaux", till + Vector3(.64, .965, -.16), .0, 1.0, Color("#6c7a66"))
-	add_note("till", till + Vector3(-.02, 1.22, .22), 0.0)
+	add_note("till", till + Vector3(-.12, .973, .08), 0.0)
+	notes.till.rotation.x = -PI*.5
 	var reading := OmniLight3D.new()
 	reading.position = till + Vector3(0, 1.75, .45)
 	reading.light_color = Color("#eebd80")
@@ -953,7 +1012,7 @@ func build_lobby() -> void:
 	box(outside, door + Vector3(0, 2.90, .12), Vector3(3.2, .52, .40), granite)
 	box(outside, door + Vector3(0, 3.19, .16), Vector3(3.44, .10, .54), granite)
 	box(self, door + Vector3(0, 2.66, -.18), Vector3(2.3, .62, .42), oak)
-	plate("POLICE", door + Vector3(0, 2.90, .34), 0.0, Color("#c9bf9f"), Vector2(1.9, .36), 66)
+	plate("LARCH   •   POLICE", door + Vector3(0, 2.90, .34), 0.0, Color("#ede3be"), Vector2(3.12, .46), 66)
 	for side in [-1, 1]:
 		var hinge := Node3D.new()
 		hinge.position = door + Vector3(side * 1.02, 0, -.30)
@@ -966,8 +1025,7 @@ func build_lobby() -> void:
 			box(hinge, Vector3(-side * .80, 1.05, face), Vector3(.03, .34, .03), worn(Color("#8f7c52")))
 
 	var lobby := at(Vector2i(13, 4))
-	inside.append(pendant(lobby + Vector3(-2.5, 0, 1.9), .85, 7.5))
-	inside.append(pendant(lobby + Vector3(2.7, 0, 1.9), .7, 7.0))
+	inside.append(pendant(lobby + Vector3(0, 0, 1.25), .78, 7.5))
 	inside.append(pendant(at(Vector2i(13, 6)) + Vector3(0, 0, -.3), .4, 4.5))
 	var fan := prop(self, "ceiling_fan", lobby + Vector3(0, 2.92, 2.5), 1.0, Color("#6f6252"))
 	fan_blades = fan.find_child("*blades*", true, false)
@@ -997,12 +1055,9 @@ func build_lobby() -> void:
 	add_child(lamp)
 	inside.append({"light": lamp, "tube": null, "power": .55})
 	prop(self, "modern_arm_chair_01", lobby + Vector3(.35, 0, -1.10), .86, Color("#4b4a48")).rotation.y = 2.2
-	for x in [-4.1, 4.15]:
-		prop(self, "wooden_bookshelf_worn" if x < 0 else "painted_wooden_cabinet", lobby + Vector3(x, 0, -1.16), 1.0, Color("#8a7a66"))
-		invisible(lobby + Vector3(x, .95, -1.18), Vector3(1.35, 1.9, .55))
-	if true:
-		var files := prop(self, "cardboard_box_01", lobby + Vector3(4.15, 1.18, -1.2), .8, Color("#85765f"))
-		files.rotation.y = .2
+	var bookcase := at(Vector2i(14,4)) + Vector3(0,0,-1.23)
+	prop(self, "wooden_bookshelf_worn", bookcase, 1.0, Color("#8a7a66"))
+	invisible(bookcase + Vector3.UP*.95, Vector3(1.35, 1.9, .55))
 	for seat in [[11, -1.12, -.55, PI * .5], [11, -1.12, .35, PI * .5 + .1], [15, 1.12, -.9, -PI * .5], [15, 1.0, .0, -PI * .5 + .5]]:
 		prop(self, "painted_wooden_chair_01", at(Vector2i(seat[0], 5)) + Vector3(seat[1], 0, seat[2]), 1.0, Color("#7b6a56")).rotation.y = seat[3]
 	prop(self, "standing_chalkboard_01", at(Vector2i(15, 5)) + Vector3(-.7, 0, 1.0), 1.0, Color("#857866")).rotation.y = PI + .35
@@ -1018,7 +1073,8 @@ func build_lobby() -> void:
 	box(self, at(Vector2i(11, 4)) + Vector3(-1.465, 1.72, -.15), Vector3(.02, 1.5, 1.9), scanned("wooden_panels", Color("#8a8463"), 1.4))
 	for i in 12:
 		poster(at(Vector2i(11, 4)) + Vector3(-1.45, 1.24 + (i % 3) * .46, -.83 + floori(i / 3.0) * .45 + sin(i * 3.1) * .03), PI * .5, sin(i * 5.3) * .06)
-	add_note("desk", counter + Vector3(-.25, 1.34, .16), 0.0)
+	add_note("desk", counter + Vector3(-.25, 1.101, .08), 0.0)
+	notes.desk.rotation.x = -PI*.5
 	hiss = emitter(radio.position + Vector3.UP * .2, "radio.wav", -14.0, 9.0)
 	hiss.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	hiss.stream.loop_end = 8 * 44100
@@ -1207,6 +1263,7 @@ func _process(delta: float) -> void:
 		var low := fmod(clock, 7.1) < .16 or fmod(clock, 11.3) < .10
 		inside[0].light.light_energy = inside[0].power * (.25 if low else 1.0)
 	visit_shop(delta)
+	surge()
 	if step < DARK and not watcher:
 		girl.tick(delta)
 	elif girl.out and not girl.dead:
@@ -1226,6 +1283,19 @@ func arrive(game: Node) -> void:
 	game.creatures[-1].ground = func(cell: Vector2i) -> bool: return walkable(cell) and not indoors(cell)
 	game.creatures[-1].active = true
 	game.creatures[-1].show()
+	for patrol in [[2,18,2,10,4],[22,3,22,10,4],[6,9,13,9,2],[24,14,24,18,2],[11,19,4,19,2]]:
+		var start := Vector2i(patrol[0],patrol[1])
+		var path: Array[Vector2i] = [Vector2i(patrol[2],patrol[3]),start]
+		game.spawn_creature(start,path,patrol[4])
+		var hunter: Node3D = game.creatures[-1]
+		hunter.ground = func(cell: Vector2i) -> bool: return walkable(cell) and not indoors(cell)
+		hunter.street_doll = patrol[4] == 2
+		if hunter.street_doll:
+			hunter.shell.transform = Transform3D.IDENTITY
+			hunter.animation.play("walk")
+			hunter.animation.speed_scale = 1.0
+		hunter.active = true
+		hunter.show()
 
 
 func greet() -> void:
@@ -1268,7 +1338,18 @@ func interact(game: Node) -> bool:
 		step = CALLING
 		bell.stop()
 		emitter(payphone.position, "unlock.wav", -6, 8).play()
-		game.story.say(CALL, black_out.bind(game))
+		game.player.velocity = Vector3.ZERO
+		var shots := []
+		var focus := payphone.position + Vector3.UP*.21
+		for i in CALL.size():
+			var view := focus + Vector3(.99,.16,.28)
+			var slide := Vector3(-.052, -.012, -.08)
+			shots.append({"text":CALL[i][0],"time":CALL[i][1],"from":view + slide*i,
+				"to":view + slide*(i+1),"look":focus,"look_to":focus,"light":.6})
+		game.play_scene(shots, func() -> void:
+			black_out(game)
+			game.player.loadout.show()
+			game.set_mode("play"))
 		return true
 	if step == DARK and game.aiming_at(cell_key):
 		step = HUNTED
@@ -1368,3 +1449,147 @@ func black_out(_game: Node) -> void:
 
 func finished(_player: Node3D) -> bool:
 	return yard.state == yard.DONE
+
+
+func window_batch(source: ArrayMesh, pane: int, places: Array) -> void:
+	var frame := ArrayMesh.new()
+	var glass := ArrayMesh.new()
+	for i in source.get_surface_count():
+		var target := glass if i == pane else frame
+		target.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,source.surface_get_arrays(i))
+		target.surface_set_material(target.get_surface_count()-1,source.surface_get_material(i))
+	pour(frame,null,places)
+	pour(glass,null,places)
+	var batch: MultiMesh = outside.get_child(-1).multimesh
+	for i in places.size():
+		var pose: Transform3D = places[i]
+		var bounds: AABB = Transform3D(Basis.from_scale(pose.basis.get_scale().abs()),Vector3.ZERO)*glass.get_aabb()
+		pose.origin = pose * glass.get_aabb().get_center()
+		pose.basis = pose.basis.orthonormalized()
+		if pose.origin.y < 25:
+			windows.append({"pose":pose,"half":bounds.size*.5,"batch":batch,"index":i,"recess":absf(glass.get_aabb().get_center().z)+.02})
+
+
+func balcony(front: Transform3D, y: float) -> void:
+	var balcony_root := Node3D.new()
+	outside.add_child(balcony_root)
+	balcony_root.transform = front.translated_local(Vector3.UP*y)
+	var iron := material(Color("#26292a"))
+	box(balcony_root,Vector3(0,.07,.45),Vector3(2.82,.16,1.08),scanned("concrete_pavement",Color("#726d62"),.8))
+	for side in [-1,1]:
+		box(balcony_root,Vector3(1.31*side,.63,.48),Vector3(.045,.98,.045),iron)
+		box(balcony_root,Vector3(1.31*side,1.12,.48),Vector3(.055,.055,.94),iron)
+		box(balcony_root,Vector3(1.07*side,-.28,.4),Vector3(.09,.1,1.02),iron).rotation.x=-.63
+	for y_bar in [.27,1.12]:
+		box(balcony_root,Vector3(0,y_bar,.93),Vector3(2.69,.062,.06),iron)
+	for i in 17:
+		box(balcony_root,Vector3((i-8)*.164,.63,.93),Vector3(.03,.98,.035),iron)
+
+
+func road_paint() -> void:
+	var lime := scanned("concrete_pavement",Color("#c1bcaa"),1.9)
+	var ochre := scanned("concrete_pavement",Color("#ae8635"),1.7)
+	for x in [22.4,41.6,57.6]:
+		for i in 8:
+			box(outside,Vector3(x,-.011,24.61+i*.74),Vector3(2.32,.006,.37),lime)
+		for side in [-1,1]:
+			box(outside,Vector3(x+side*2,-.011,27.2+side*1.6),Vector3(.22,.006,2.84),lime)
+	for x in range(5,87,4):
+		if abs(x-22.4)>3 and abs(x-41.6)>3 and abs(x-57.6)>3:
+			box(outside,Vector3(x,-.011,27.2),Vector3(1.9,.006,.105),lime)
+	for run in [[24.23,3,11],[24.23,21,65],[24.23,76,87],[30.17,8,81],[59.43,9,80],[62.17,3,87]]:
+		for d in [0,.16]:
+			box(outside,Vector3((run[1]+run[2])*.5,-.011,run[0]+d),Vector3(run[2]-run[1],.006,.07),ochre)
+	for x in [6.4,83.2,16,70.4]:
+		var north: bool = x in [16,70.4]
+		var start := 2.0 if north else 30.4
+		var length := 22.0 if north else 28.8
+		for side in [-1,1]:
+			box(outside,Vector3(x+side*1.37,-.011,start+length*.5),Vector3(.09,.006,length),lime)
+		box(outside,Vector3(x,-.011,23.5 if north else 30.9),Vector3(2.7,.006,.24),lime)
+
+
+# Each closure sits across the lane, with the street continuing behind it.
+func wreck(spot: Vector3, heading: float, index: int) -> void:
+	var cross := Basis(Vector3.UP,heading)
+	var broad := index<2
+	if index in [1,2,4,5]:
+		var radius := 6.4 if broad else 4.8
+		var rng := RandomNumberGenerator.new()
+		rng.seed = index*563
+		var rubble := scanned("concrete_pavement", Color("#7d796e"), .58)
+		var brick := scanned("dark_brick_wall",Color("#9a7967"),.5)
+		var signum := 1. if index%2 else -1.
+		# Broken sections of the corner building spill into the road behind a pile-up.
+		var fall := Node3D.new()
+		outside.add_child(fall)
+		fall.position = spot
+		fall.rotation.y = heading
+		for i in 8:
+			var x := signum*radius*((i+.5)*.25-1)
+			var height: float = .38 + pow(i*.14,2)*3.9
+			box(fall,Vector3(x,height*.5,-1.55),Vector3(radius*.25,height,2.4),brick,true).rotation.z = rng.randf_range(-.14,.14)
+		for i in 60:
+			var x := rng.randf_range(-radius+.45,radius-.45)
+			var depth := rng.randf_range(-.35,.61)
+			var size := rng.randf_range(.27,.94)
+			box(fall,Vector3(x,size*.31,depth),Vector3(size,size*.85,size),brick if i%3 else rubble).rotation=Vector3(rng.randf(),rng.randf(),rng.randf())
+		for j in 3:
+			var slab := box(fall,Vector3(signum*(radius-1.6),.63+j*.45,.45),Vector3(3.2,.43,1.21),rubble,true)
+			slab.rotation.z = signum*(.36+j*.12)
+		var places := [[-radius+2.36,1.73,.26],[radius-2.9,4.0,-.84]] if broad else [[-2.25,1.88,.18],[2.12,2.64,-.47]]
+		if index==4:
+			places.pop_back()
+		for place in places:
+			var center := spot+cross*Vector3(signum*place[0],.004,place[1])
+			var turn: float = heading+signum*place[2]
+			street_car(center,turn+PI*.5,index+places.find(place))
+			invisible(center+Vector3.UP*.7,Vector3(4.5,1.42,1.86)).rotation.y=turn
+		invisible(spot+Vector3.UP*.48,Vector3(radius*2,.96,.8)).rotation.y=heading
+		return
+	var bus := Node3D.new()
+	outside.add_child(bus)
+	bus.position = spot + cross*Vector3(-1.72 if broad else 0,0,0)
+	bus.rotation.y = heading + (.14 if index%2 else -.10)
+	var body := worn([Color("#768384"),Color("#826d57"),Color("#708378")][index%3])
+	var stripe := worn(Color("#713530") if index%2 else Color("#1e454b"))
+	var rubber := material(Color("#151718"))
+	var hub := worn(Color("#676a68"))
+	var pane := material(Color("#18272e"))
+	pane.roughness = .24
+	box(bus,Vector3(0,.85,0),Vector3(9.43,1.09,2.32),body,true)
+	box(bus,Vector3(0,2.08,0),Vector3(9.38,1.4,2.25),rubber,true)
+	box(bus,Vector3(0,2.91,0),Vector3(9.48,.3,2.37),body)
+	box(bus,Vector3(-1,3.14,0),Vector3(3.2,.19,1.52),hub)
+	box(bus,Vector3(0,1.22,0),Vector3(9.49,.18,2.36),stripe)
+	for side in [-1,1]:
+		box(bus,Vector3(side*4.706,2,0),Vector3(.055,1.38,2.3),pane)
+		box(bus,Vector3(side*4.74,.44,0),Vector3(.13,.21,2.39),rubber)
+		for x in [-2.94,2.92]:
+			for radius in [.47,.27]:
+				var wheel := MeshInstance3D.new()
+				var tyre := CylinderMesh.new()
+				tyre.top_radius = radius
+				tyre.bottom_radius = radius
+				tyre.height = .24 if radius>.3 else .26
+				wheel.mesh = tyre
+				wheel.rotation.x = PI/2
+				wheel.position = Vector3(x,.47,1.14*side)
+				wheel.material_override = rubber if radius>.3 else hub
+				bus.add_child(wheel)
+	for i in 9:
+		var x := (i-4)*1.04
+		if i in [3,8]:
+			box(bus,Vector3(x,1.56,1.18),Vector3(.99,2.48,.055),rubber)
+			for dx in [-.23,.23]:
+				glazing(bus,Vector3(x+dx,1.86,1.22),Vector3(.405,1.66,.018),pane)
+		else:
+			glazing(bus,Vector3(x,2.06,1.15),Vector3(.96,1.23,.024),pane)
+			box(bus,Vector3(x,2.4,1.18),Vector3(.98,.04,.05),hub)
+	enamel(bus,["04   LARCH SQUARE","11   CENTRAL","07   DEPOT"][index%3],Vector3(1.1,.84,1.19),0,Vector2(2.82,.46),Color("#d2c49f"),stripe)
+	if broad:
+		var nose := spot+cross*Vector3(4.62,.01,.5)
+		street_car(nose,heading+.84,index)
+		invisible(nose+Vector3.UP*.7,Vector3(1.85,1.46,4.52)).rotation.y=heading+.84
+	# Close the gaps by the wheel arches, including the narrow sidewalk.
+	invisible(spot+Vector3.UP,Vector3(12.8 if broad else 9.6,2,.56)).rotation.y=heading

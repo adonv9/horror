@@ -46,7 +46,7 @@ func build(west: float, east: float) -> void:
 	coupling(front - .5)
 	carriage(front, nose - 2.4, 6, [0, 3], 2)
 	cab(nose - 2.4, nose)
-	track(west, east)
+	track(west - 24, east + 24)
 	flush()
 
 
@@ -175,7 +175,7 @@ func carriage(x0: float, x1: float, bays: int, doors: Array, index: int) -> void
 				# The right leaf of a door left ajar has slid behind its neighbour.
 				var back := .072 if half and ajar > 0 else .015
 				show_mesh(slab, Vector3(left, .025, back), red)
-				block(Vector3(left + leaf * .5, 1.505, back + .05), Vector3(leaf - .20, .86, .005), glass)
+				rooms.station.glazing(self, Vector3(left + leaf * .5, 1.505, back + .05), Vector3(leaf - .20, .86, .005), glass, .45)
 				if not ajar:
 					block(Vector3(left + (leaf - .06 if half == 0 else .06), .92, .008), Vector3(.025, .26, .012), metal)
 			if not ajar:
@@ -189,11 +189,11 @@ func carriage(x0: float, x1: float, bays: int, doors: Array, index: int) -> void
 			span(Vector3(x, -.14, 0), Vector3(x + w, SILL, .07), body)
 			span(Vector3(x, .50, -.012), Vector3(x + w, .64, -.001), red)
 			show_mesh(shell, Vector3(x, SILL, 0), body)
-			block(Vector3(x + w * .5, SILL + .66, .076), Vector3(w - .24, 1.10, .006), glass)
+			rooms.station.glazing(self, Vector3(x + w * .5, SILL + .66, .076), Vector3(w - .24, 1.10, .006), glass, .45)
 		# Far side: the same windows, with nothing outside but tunnel.
 		span(Vector3(x, .02, 2.43), Vector3(x + w, SILL, 2.49), lining)
 		show_mesh(shell, Vector3(x, SILL, 2.42), lining)
-		block(Vector3(x + w * .5, SILL + .66, 2.4965), Vector3(w - .24, 1.10, .006), black)
+		rooms.station.glazing(self, Vector3(x + w * .5, SILL + .66, 2.4965), Vector3(w - .24, 1.10, .006), glass, .45)
 		# Seat, cushions and an arm rest between every two places.
 		span(Vector3(x + .03, .02, 1.94), Vector3(x + w - .03, .325, 2.40), lining)
 		for half in 2:
@@ -298,7 +298,7 @@ func cab(x0: float, x1: float) -> void:
 	span(Vector3(x0, -.14, 0), Vector3(bend, SILL, .07), body)
 	span(Vector3(x0, .50, -.012), Vector3(bend, .64, -.001), red)
 	show_mesh(panel(Vector2(w, EAVE - SILL), Rect2(.75, .2, w - .95, .95)), Vector3(x0, SILL, 0), body)
-	block(Vector3(x0 + .75 + (w - .95) * .5, SILL + .675, .076), Vector3(w - .87, 1.03, .006), black)
+	rooms.station.glazing(self, Vector3(x0 + .75 + (w - .95) * .5, SILL + .675, .076), Vector3(w - .87, 1.03, .006), glass, .45)
 	for edge in [.10, .66]:
 		block(Vector3(x0 + edge, 1.06, -.0155), Vector3(.018, 2.1, .006), black)
 	block(Vector3(x0 + .60, 1.0, -.03), Vector3(.02, .5, .02), metal)
@@ -317,7 +317,7 @@ func cab(x0: float, x1: float) -> void:
 	span(Vector3(x1 + .002, -.10, mid - 1.02), Vector3(x1 + .012, .78, mid + 1.02), red)
 	for side in [-1, 1]:
 		block(Vector3(x1 + .006, 1.48, mid + side * .56), Vector3(.008, .98, .78), dark)
-		block(Vector3(x1 + .016, 1.48, mid + side * .56), Vector3(.010, .86, .66), screen())
+		rooms.station.glazing(self,Vector3(x1+.016,1.48,mid+side*.56),Vector3(.66,.86,.010),screen(),0.,PI*.5)
 		block(Vector3(x1 + .030, 1.30, mid + side * .50), Vector3(.008, .52, .016), black, Vector3(side * .5, 0, 0))
 		for lamp in [[.80, .085, Color("#f3d9a0"), 1.5], [.54, .06, Color("#a5301f"), .7]]:
 			for layer in [[lamp[1] + .025, .016, dark, .021], [lamp[1], .012, Station.material(lamp[2], lamp[3]), .036]]:

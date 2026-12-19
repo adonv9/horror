@@ -13,12 +13,15 @@ const PHONE_POSE := Vector3(0.245, -0.165, -0.540)
 # Hands are drawn with a narrower lens than the world, so they are not stretched.
 const HAND_FOV := 50.0
 # Both hands on the pistol, turned a little into the screen.
-const AIM := Vector3(-.10, .22, .02)
+const AIM := Vector3(.114, .31, -.045)
+var aim := 0.0
+var fetch: Tween
+var shot := AudioStreamPlayer.new()
 const FIST := Vector3(-.0165, -.006, -.078)
 const GUN_TURN := Vector3(.20, PI * .5 - .10, 0)
 const GUN_AT := Vector3(0, .004, -.030)
 const SUPPORT_FIST := Vector3(-.040, -.004, -.080)
-const SUPPORT := Vector3(-.013, -.022, .012)
+const SUPPORT := Vector3(-.026, -.031, .005)
 const SUPPORT_TURN := Vector3(.16, -.58, .06)
 const BLADE_SIZE := 1.25
 const BLADE_AT := Vector3(0, .062, 0)
@@ -67,6 +70,7 @@ var edge_light := OmniLight3D.new()
 var motion: Tween
 var swing := 0
 var blade_motion: Tween
+var motions: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/wrist_paths.json"))
 var rest := Vector3.ZERO
 const WRIST := Vector3(-.11,-.39,.50)
 
@@ -76,6 +80,10 @@ func _ready() -> void:
 	position = WEAPON_POSE
 	scale = Vector3.ONE * 0.84
 	add_child(hands)
+	shot.stream = preload("res://assets/pistol-shot.ogg")
+	shot.volume_db = -2
+	shot.max_polyphony = 5
+	add_child(shot)
 	knife = Arm.new(false, "Grip")
 	hands.add_child(knife)
 	var blade := equip(knife, preload("res://assets/real/fish_knife/fish_knife.gltf"), Color("#a8a096"), .55)
@@ -85,9 +93,9 @@ func _ready() -> void:
 	lantern = Arm.new(true, "Grip_Shaft")
 	hands.add_child(lantern)
 	lantern.grip.add_child(side_torch)
-	side_torch.position.y = .012
-	side_torch.rotation.y = -.75
-	aim_torch(lantern, Vector3(-.62, -.62, .48))
+	side_torch.position.y = .035
+	side_torch.rotation.y = .48
+	aim_torch(lantern, Vector3(-.94, -.44, .44))
 	get_viewport().size_changed.connect(frame_hands)
 	frame_hands()
 	pistol = Arm.new(false, "Pistol")
@@ -244,9 +252,9 @@ func equip(arm: Arm, scene: PackedScene, tint: Color, metal: float) -> Node3D:
 
 # Turn the fist so the torch points ahead and the forearm leaves the frame.
 func aim_torch(arm: Arm, forearm: Vector3) -> void:
-	var ahead := Vector3(.10 if arm.left else -.10, .30, -1).normalized()
+	var ahead := Vector3( .235 if arm.left else -.16, .11, -1).normalized()
 	var back := (forearm - ahead * forearm.dot(ahead)).normalized()
-	arm.basis = Basis(ahead.cross(back), ahead, back)
+	arm.basis = Basis(ahead.cross(back), ahead, back) * arm.grip.basis.inverse()
 
 
 func narrow_lens() -> void:
@@ -272,7 +280,7 @@ func frame_hands() -> void:
 	var ratio := clampf(size.x/maxf(1,size.y),.85,2.4)
 	# Offsets are relative to the camera's vertical FOV, for both square and wide windows.
 	rest = Vector3((.168*ratio-WEAPON_POSE.x)/scale.x,.020,-.095)
-	lantern.position = Vector3((-.205*ratio-WEAPON_POSE.x)/scale.x,-.030,-.135)
+	lantern.position = Vector3((-.195*ratio-WEAPON_POSE.x)/scale.x,-.012,-.165)
 	if not blade_motion or not blade_motion.is_running():
 		reset_grip()
 
@@ -289,6 +297,13 @@ func select(slot: int) -> void:
 	if swapping:
 		return
 	swapping = true
+	if fetch and fetch.is_valid():
+		fetch.kill()
+	support.position = SUPPORT
+	support.rotation = SUPPORT_TURN
+	support.open = 0
+	if reload_mag:
+		reload_mag.hide()
 	reload_time = 0.0
 	if motion:
 		motion.kill()
@@ -348,7 +363,7 @@ func reload() -> void:
 	motion.tween_property(self, "position", WEAPON_POSE + Vector3(-.02, .030, .03), .06)
 	motion.tween_property(self, "rotation", Vector3.ZERO, .26)
 	motion.parallel().tween_property(self, "position", WEAPON_POSE, .26)
-	var fetch := create_tween().set_trans(Tween.TRANS_SINE)
+	fetch = create_tween().set_trans(Tween.TRANS_SINE)
 	fetch.tween_property(support, "position", Vector3(-.10, -.30, .06), .30).set_ease(Tween.EASE_IN)
 	fetch.parallel().tween_property(support, "open", .82, .22)
 	fetch.parallel().tween_property(support, "rotation", SUPPORT_TURN + Vector3(-.5, .2, .3), .30)
@@ -381,7 +396,7 @@ func attack() -> int:
 	if swapping or selected == PHONE or cooldown > 0.0 or (selected == PISTOL and reload_time > 0.0):
 		return 0
 	if selected == KNIFE:
-		cooldown = 0.62
+		cooldown = .53
 		slash()
 		return 1
 
@@ -401,7 +416,7 @@ func attack() -> int:
 		slide.set_meta("home", home)
 		rack.tween_property(slide, "position", home + SLIDE_BACK, .035)
 		rack.tween_property(slide, "position", home, .075)
-	play_sound(preload("res://assets/pistol-shot.ogg"), -8.0, randf_range(.95, 1.04))
+	shot.play()
 	flash.show()
 	get_tree().create_timer(0.046).timeout.connect(flash.hide)
 	return 3
@@ -410,7 +425,7 @@ func attack() -> int:
 func update_phone(charge: float, light_on: bool) -> void:
 	phone.set_charge(charge, light_on)
 	side_torch.set_charge(charge, light_on)
-	ambient_fill.light_energy = (0.34 if light_on else 0.13) * (2.2 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0)
+	ambient_fill.light_energy = (.48 if light_on else .21) * (2.2 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0)
 
 
 # The hands trail behind your turns, swing with your steps and breathe when idle.
@@ -440,6 +455,16 @@ func carry(delta: float, body: CharacterBody3D, camera: Camera3D) -> void:
 	# Running drops the hands and turns them across you.
 	place += Vector3(-.035, -.060, .030) * hurry
 	turn += Vector3(-.16, .34, .16) * hurry
+	var sighting: bool = selected == PISTOL and not swapping and reload_time <= 0 and not body.pocket.raised and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	aim = move_toward(aim, 1. if sighting else 0., delta * 5.6)
+	var blend := smoothstep(0.,1.,aim)
+	# Align the notch with the camera axis using the slide's local sight height.
+	var straight := Basis(Vector3.UP,PI/2) * Basis.from_euler(GUN_TURN).inverse()
+	pistol.quaternion = Quaternion.from_euler(AIM).slerp(straight.get_rotation_quaternion(),blend)
+	var center := (Vector3(0,0,-.415)-WEAPON_POSE)/scale.x - (straight*GUN_AT + Vector3(0,.077,0))*1.12
+	pistol.position = Vector3(-.065,.038,.045).lerp(center,blend)
+	place *= 1.-blend
+	turn *= 1.-blend
 	place += Vector3(0, kick * .035, kick * .115)
 	turn += Vector3(kick * .62, kick * .07 * kick_side, kick * .10 * kick_side)
 	hands.position = place
@@ -453,29 +478,24 @@ func play_sound(stream: AudioStream, volume: float, pitch: float) -> void:
 	audio.play()
 
 
+# Auto-clamped Blender curves sampled at 120 Hz, interpolated at display rate.
 func slash() -> void:
 	if blade_motion:
 		blade_motion.kill()
-	blade_motion = create_tween().set_trans(Tween.TRANS_SINE)
-	var middle := -WEAPON_POSE.x/scale.x
-	var near_center := Vector3(middle*.55,.045,-.12)
-	match swing:
-		0: # diagonal cut, high right to low left
-			stroke(rest+Vector3(.028,.06,.042),Vector3(-.25,.04,-.17),.062)
-			stroke(near_center,Vector3(-.20,.04,1.08),.088)
-			stroke(Vector3(middle*.95,-.01,-.10),Vector3(-.20,.20,1.30),.086)
-		1: # rising backhand
-			stroke(Vector3(middle*.95,-.05,-.08),Vector3(-.46,0,.81),.10)
-			stroke(near_center,Vector3(-.16,.1,-.50),.068)
-			stroke(rest+Vector3(-.03,.10,-.01),Vector3(-.08,.0,-.62),.083)
-		2: # straight thrust
-			stroke(rest+Vector3(-.085,.024,.044),Vector3(-.40,.10,.2),.084)
-			stroke(Vector3(middle*.50,.035,-.22),Vector3(-.42,.02,.30),.082)
-			stroke(Vector3(middle*.48,.030,-.16),Vector3(-.36,.02,.38),.075)
-	stroke(rest,WRIST,.2)
+	var style := swing
+	swing = (swing+1)%motions.size()
+	blade_motion = create_tween()
+	blade_motion.tween_method(sweep.bind(style),0.,1.,.53)
 	blade_motion.tween_callback(reset_grip)
-	swing = (swing+1)%3
 
-func stroke(offset: Vector3, angles: Vector3, duration: float) -> void:
-	blade_motion.tween_property(knife,"position",offset,duration)
-	blade_motion.parallel().tween_property(knife,"rotation",angles,duration)
+func sweep(t: float, style: int) -> void:
+	var keys: Array = motions[style]
+	var frame := t*(keys.size()-1)
+	var i := mini(floori(frame),keys.size()-2)
+	var a: Array = keys[i]
+	var b: Array = keys[i+1]
+	var offset := Arm.vec(a).lerp(Arm.vec(b),frame-i)
+	offset.x *= clampf((rest.x + WEAPON_POSE.x/scale.x)/.355,.5,1.22)
+	knife.position = rest + offset
+	var q := Quaternion.from_euler(Vector3(a[3],a[4],a[5]))
+	knife.quaternion = q.slerp(Quaternion.from_euler(Vector3(b[3],b[4],b[5])),frame-i)

@@ -1,12 +1,16 @@
 extends CharacterBody3D
 
+const Sound := preload("res://soundtrack.gd")
+const HOWLS := [preload("res://assets/howl0.ogg"),preload("res://assets/howl1.ogg"),preload("res://assets/howl2.ogg")]
+var street_doll := false
+var callout := AudioStreamPlayer3D.new()
 const Station := preload("res://station.gd")
 const VISUALS := [
 	"res://assets/the-watcher.glb", "res://assets/the-crawler.glb", "res://assets/demon-doll.scn",
 	"res://assets/the-baby.glb", "res://assets/the-tall-one.glb"
 ]
 const VOICES := [
-	"res://assets/roar.ogg", "res://assets/crawler-scream.ogg", "res://assets/real/sound/doll-1.wav",
+	"res://assets/roar.ogg", "res://assets/crawler-scream.ogg", "res://assets/shriek1.ogg",
 	"res://assets/real/sound/baby-cry.wav", "res://assets/monster-scream.ogg"
 ]
 const CEILING_ZOMBIE := 2
@@ -25,16 +29,19 @@ const GIGGLE_RANGE := 13.0
 const GRIT := [preload("res://assets/real/sound/grit-1.wav"), preload("res://assets/real/sound/grit-2.wav"), preload("res://assets/real/sound/grit-3.wav")]
 const WET := [preload("res://assets/real/sound/wet-1.wav"), preload("res://assets/real/sound/wet-2.wav"), preload("res://assets/real/sound/wet-3.wav")]
 const HURT := [preload("res://assets/real/sound/walker-hurt.wav"), preload("res://assets/real/sound/crawler-hurt.wav"), null, preload("res://assets/real/sound/baby-hurt.wav"), preload("res://assets/real/sound/walker-hurt.wav")]
-# Yelps cut from her own scream, so she never sounds like the others.
-const DOLL_HURT := [preload("res://assets/real/sound/doll-hurt-1.wav"), preload("res://assets/real/sound/doll-hurt-2.wav"), preload("res://assets/real/sound/doll-hurt-3.wav")]
-const STRIKE := [preload("res://assets/real/sound/walker-strike.wav"), preload("res://assets/real/sound/crawler-strike.wav"), preload("res://assets/real/sound/doll-2.wav"), preload("res://assets/real/sound/baby-strike.wav"), preload("res://assets/real/sound/walker-strike.wav")]
-const SHRIEKS := [preload("res://assets/real/sound/doll-1.wav"), preload("res://assets/real/sound/doll-2.wav")]
+const WHISPERS := [preload("res://assets/hush0.ogg"), preload("res://assets/hush1.ogg"), preload("res://assets/hush2.ogg")]
+const LAST_CRY := [preload("res://assets/lastcry0.ogg"), preload("res://assets/lastcry1.ogg"), preload("res://assets/lastcry2.ogg")]
+const LUNGE := [preload("res://assets/snap0.ogg"), preload("res://assets/snap1.ogg"), preload("res://assets/snap2.ogg")]
+const DOLL_HURT := [preload("res://assets/bite0.ogg"),preload("res://assets/bite1.ogg"),preload("res://assets/bite2.ogg")]
+const STRIKE := [preload("res://assets/real/sound/walker-strike.wav"), preload("res://assets/real/sound/crawler-strike.wav"), LUNGE[Sound.DOLL], preload("res://assets/real/sound/baby-strike.wav"), preload("res://assets/real/sound/walker-strike.wav")]
+const SHRIEKS := [preload("res://assets/shriek0.ogg"),preload("res://assets/shriek1.ogg"),preload("res://assets/shriek2.ogg")]
 # After a knife hit interrupts an enemy, further cuts cannot interrupt it for this long.
 const KNIFE_POISE := 4.0
 const FULL := [10,7,5,3,15]
 # How close each has to be to hit you, and where it stops to swing.
 const REACH := [1.26,1.26,1.26,1.10,2.0]
 const HALT := [1.14,.96,.96,.80,1.5]
+
 
 var station: Station
 var route: Array[Vector2i] = []
@@ -88,7 +95,7 @@ func _ready() -> void:
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = [.35,.35,.30,.24,.40][variant]
-	shape.height = [1.65,1.65,1.06,1.02,2.5][variant]
+	shape.height = [1.65,.78,1.06,1.02,2.5][variant]
 	collider.shape = shape
 	collider.position.y = shape.height * 0.5 + 0.015
 	add_child(collider)
@@ -97,11 +104,13 @@ func _ready() -> void:
 	if mesh_scene:
 		var model := mesh_scene.instantiate() as Node3D
 		shell.add_child(model)
+		if variant == TALL:
+			shell.scale = Vector3.ONE*1.35
 		for surface in model.find_children("*","MeshInstance3D",true,false):
 			# Imported bind-pose bounds miss the running lean and ceiling transitions.
 			surface.extra_cull_margin = 2.4
 		if variant == CEILING_ZOMBIE:
-			use_vertex_colors(model)
+			stain_doll(model)
 		rig = model.find_child("*Skeleton*",true,false) as Skeleton3D
 		animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if rig:
@@ -138,10 +147,26 @@ func _ready() -> void:
 	voice.max_distance = 30.0 if variant == TALL else 18.0
 	voice.volume_db = -3.0 if variant in [0,2] else -6.0
 	add_child(voice)
+	if variant in [BABY,TALL,0]:
+		var huge := variant == TALL
+		voice.unit_size = 12. if huge else (8.5 if variant == 0 else 6.)
+		voice.max_distance = 66 if huge else (49 if variant == 0 else 31)
+		voice.max_db = 1.
+		contact.unit_size = 8. if huge else 4.
+		contact.volume_db = -2. if huge else -5.
+		contact.max_db = -2
+		contact.max_distance = 40 if huge else 19
+		if variant == 0:
+			add_child(callout)
+			callout.stream = HOWLS[Sound.WALKER]
+			callout.unit_size = 12
+			callout.max_distance = 55
+			callout.max_db = 1
+			callout.position.y = 1.65
 	if variant == CEILING_ZOMBIE:
 		add_ceiling_dust()
 		giggle = AudioStreamPlayer3D.new()
-		giggle.stream = preload("res://assets/real/sound/giggle.wav")
+		giggle.stream = WHISPERS[Sound.DOLL]
 		giggle.unit_size = 5.0
 		giggle.max_distance = 22.0
 		giggle.volume_db = -5.0
@@ -183,14 +208,19 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 	var distance := global_position.distance_to(player.global_position)
 	if dust:
 		contact.volume_db = lerpf(-3.4,-15.0,smoothstep(2.4,8.5,distance))
+	if variant == TALL and not chasing:
+		murmur -= delta
+		if murmur <= 0 and not voice.playing:
+			scream(.59)
+			murmur = randf_range(6.,9.)
 	if variant == BABY:
 		voice.position.y = .9
 		murmur -= delta
 		# You hear it crying somewhere before you find it.
 		if murmur <= 0 and not chasing and bolted <= 0 and not voice.playing:
-			voice.volume_db = -9.0
+			voice.volume_db = 0.
 			scream(randf_range(.90,1.0))
-			murmur = randf_range(9.0,15.0)
+			murmur = randf_range(5.5,8.0)
 	if active or dust:
 		contact.position.y = 2.56 if dust and not active else .15
 		voice.position.y = 2.35 if dust and not active else (.81 if dust else [1.35,1.35,1.35,.9,2.5][variant])
@@ -206,7 +236,7 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 		voice.unit_size = 3.9
 		murmur -= delta
 		giggle_delay -= delta
-		# She only giggles while she is close by and you cannot see her.
+		# She only whispers while she is close by and you cannot see her.
 		if giggle_delay <= 0 and distance < GIGGLE_RANGE and not chasing and not voice.playing and not seen_by(player):
 			giggle.position.y = voice.position.y
 			giggle.pitch_scale = randf_range(.93,1.06)
@@ -214,7 +244,7 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 			giggle_delay = randf_range(13.0,24.0)
 			murmur = maxf(murmur,giggle.stream.get_length()+2.0)
 		if murmur <= 0 and distance < 18 and not voice.playing and not giggle.playing:
-			scream(randf_range(.82,1.05), [preload("res://assets/wail0.wav"),preload("res://assets/wail1.wav")].pick_random())
+			scream(randf_range(.82,1.05), WHISPERS.pick_random())
 			murmur = randf_range(5.5,9.5)
 		dust.emitting = distance < 10.0 and not active and drop_elapsed < 0.0
 	elif breath and active:
@@ -228,6 +258,7 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 
 
 func pause_presence(paused: bool) -> void:
+	if variant == 0: callout.stream_paused = paused
 	contact.stream_paused = paused
 	impact.stream_paused = paused
 	if giggle:
@@ -244,6 +275,7 @@ func pause_presence(paused: bool) -> void:
 
 
 func stop_presence() -> void:
+	if variant == 0: callout.stop()
 	contact.stop()
 	if giggle:
 		giggle.stop()
@@ -253,13 +285,20 @@ func stop_presence() -> void:
 		dust.emitting = false
 
 
-func use_vertex_colors(model: Node3D) -> void:
-	for child: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for index in child.mesh.get_surface_count():
-			var surface := child.mesh.surface_get_material(index) as StandardMaterial3D
-			if surface:
-				surface.vertex_color_use_as_albedo = true
-
+static func stain_doll(model: Node3D) -> void:
+	# Preserve the original vertex paint and the dress's cutout shader.
+	for part in ["Scraps","Rags"]:
+		var fabric := model.find_child(part,true,false) as MeshInstance3D
+		if fabric:
+			var cloth := fabric.get_active_material(0) as ShaderMaterial
+			cloth.set_shader_parameter("tint",Color("#673f34"))
+			cloth.set_shader_parameter("stain",Color("#35100e"))
+	var skin := model.find_child("Body",true,false) as MeshInstance3D
+	if skin:
+		var base := skin.get_active_material(0) as StandardMaterial3D
+		if base:
+			base.vertex_color_use_as_albedo = true
+			base.roughness = .87
 
 func hunt(player: CharacterBody3D, delta: float) -> void:
 	if slain:
@@ -313,7 +352,7 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 	chasing = chase_time > 0.0
 	chase_elapsed = chase_elapsed + delta if chasing else 0.0
 	# She climbs again when she loses you, but only where the ceiling leads on.
-	if variant == CEILING_ZOMBIE and not chasing and not station.in_first_room(current):
+	if variant == CEILING_ZOMBIE and not street_doll and not chasing and not station.in_first_room(current):
 		active = false
 		collision_layer = 0
 		collision_mask = 1
@@ -323,8 +362,12 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 		return
 	if chasing and (not was_chasing or scream_delay <= 0.0):
 		voice.volume_db = -3.0
-		scream([1.06,.88,1.06,1.12,.58][variant])
-		scream_delay = [7.1,4.9,5.7,5.0,11.0][variant]
+		if variant == 0:
+			callout.pitch_scale = randf_range(.85,1.01)
+			callout.play()
+		else:
+			scream([1.06,.88,1.06,1.12,.58][variant])
+		scream_delay = [3.5,4.9,3.8,3.8,6.0][variant]
 
 	if position.distance_to(station.at(waypoint)) < 0.20:
 		if current == route[patrol_index]:
@@ -367,10 +410,12 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 	shell.rotation.x = (-0.19 if chasing else -0.02) + sin(phase) * 0.047
 	shell.position.x = 0
 	shell.rotation.y = 0
-	if variant >= BABY:
+	if variant == 1 or variant >= BABY:
 		# Their own clips already carry the weight.
 		shell.position = Vector3.ZERO
 		shell.rotation = Vector3.ZERO
+	if reaction:
+		reaction.gait = phase
 	if variant == 0 and chasing:
 		# Ease the overextended run back as the head approaches the near plane.
 		var lean := smoothstep(1.35,3.8,distance)
@@ -582,7 +627,7 @@ func fall_from_ceiling(delta: float) -> void:
 func hit_point() -> Vector3:
 	if variant == CEILING_ZOMBIE and not active:
 		return global_position + Vector3.UP * shell.position.y
-	return global_position + Vector3.UP * [.92,.92,.70,.72,1.55][variant]
+	return global_position + Vector3.UP * [.92,.53,.70,.72,1.55][variant]
 
 
 func take_damage(amount: int) -> void:
@@ -595,6 +640,10 @@ func take_damage(amount: int) -> void:
 		impact.position.y = hit_point().y - global_position.y
 		impact.pitch_scale = randf_range(.8,1.15)
 		impact.play()
+	if variant == TALL:
+		if not voice.playing:
+			scream(.56)
+		return
 	health -= amount
 	if reaction:
 		reaction.recoil()
@@ -618,7 +667,10 @@ func take_damage(amount: int) -> void:
 		return
 	slain = true
 	if reaction:
-		reaction.active = false
+		if variant == 1:
+			reaction.dropping = true
+		else:
+			reaction.active = false
 	collision_layer = 0
 	active = false
 	chasing = false
@@ -626,9 +678,16 @@ func take_damage(amount: int) -> void:
 	stop_presence()
 	if animation:
 		animation.pause()
-	voice.stream = load(VOICES[variant])
-	voice.pitch_scale = [0.81,.85,.77,.80,.45][variant]
+	voice.stream = LAST_CRY[Sound.DOLL] if variant == 2 else load(VOICES[variant])
+	voice.pitch_scale = [0.81,.85,1.,.80,.45][variant]
 	voice.play()
+	if variant == BABY:
+		var initial := []
+		for i in rig.get_bone_count():
+			initial.append(rig.get_bone_pose_rotation(i))
+		collapse = create_tween()
+		collapse.tween_method(fold.bind(initial),0.,1.45,1.45)
+		return
 	collapse = create_tween().set_trans(Tween.TRANS_QUAD)
 	if shell.position.y > .45:
 		pose(Vector3(0,.15,0), Vector3(1.48,.13,.35), .44)
@@ -637,8 +696,9 @@ func take_damage(amount: int) -> void:
 		pose(Vector3(0,-.4,.09),Vector3(.34,.08,-.14),.37)
 		pose(Vector3(0,.16,.22),Vector3(1.52,.05,-.09),.38)
 	elif variant == 1:
-		pose(Vector3(.04,.04,0),Vector3(.42,-.22,.29),.23)
-		pose(Vector3(-.12,.19,.04),Vector3(.24,-.21,1.54),.49)
+		collapse.tween_method(func(t:float) -> void: reaction.lower = t,0.,1.,.57)
+		collapse.tween_callback(land)
+		return
 	else:
 		pose(Vector3(0,.04,0),Vector3(.25,0,.18),.18)
 		pose(Vector3(0,.11,0),Vector3(-1.51,.19,.15),.41)
@@ -646,6 +706,32 @@ func take_damage(amount: int) -> void:
 	collapse.tween_property(shell,"position:y",.23 if variant != 2 else .16,.09).set_ease(Tween.EASE_OUT)
 	collapse.tween_property(shell,"position:y",.145 if variant != 2 else .09,.17)
 	collapse.tween_property(shell,"rotation:y",shell.rotation.y-.12,.36)
+
+var folded := false
+
+func fold(t: float, initial: Array) -> void:
+	var sink := smoothstep(.08,.51,t)
+	var fall := smoothstep(.4,.96,t)
+	var relax := smoothstep(.82,1.42,t)
+	var tremor := sin(t*39.)*(1.-relax)
+	shell.position = Vector3(0, -.32*sink*(1.-fall)+.18*fall+.03*absf(tremor),.46*fall)
+	shell.rotation = Vector3(-PI*.5*fall+.14*sink*(1.-fall),.06*tremor,.09*tremor)
+	for i in rig.get_bone_count():
+		var bone := rig.get_bone_name(i)
+		var side := 1. if bone.begins_with("Left") else -1.
+		var e := Vector3.ZERO
+		match bone:
+			"Head": e = Vector3(.35*(1.-relax),.43*relax+.16*tremor,.18*tremor)
+			"Spine": e.x = -.3*sink*(1.-relax)
+			"LeftUpLeg","RightUpLeg": e = Vector3(-1.04*sink*(1.-relax),0,.19*side)
+			"LeftLeg","RightLeg": e.x = 1.95*sink*(1.-relax)
+			"RightArm","LeftArm": e.z = side*(.41+.36*(1.-relax))+.13*tremor
+			"RightForeArm","LeftForeArm": e.x = -.92*(1.-relax)
+		var rest := rig.get_bone_rest(i).basis.get_rotation_quaternion()
+		rig.set_bone_pose_rotation(i,initial[i].slerp(rest*Quaternion.from_euler(e),smoothstep(.0,.32,t)))
+	if t >= .94 and not folded:
+		folded = true
+		land()
 
 func pose(offset: Vector3, angles: Vector3, duration: float) -> void:
 	collapse.tween_property(shell,"position",offset,duration).set_ease(Tween.EASE_IN)
@@ -681,7 +767,9 @@ func land() -> void:
 
 func scream(pitch: float, clip: AudioStream = null) -> void:
 	if not slain:
-		voice.stream = clip if clip else (SHRIEKS.pick_random() if variant == CEILING_ZOMBIE else load(VOICES[variant]))
+		voice.stream = clip if clip else (SHRIEKS[Sound.DOLL] if variant == CEILING_ZOMBIE else load(VOICES[variant]))
+	if variant in [BABY,TALL,0]:
+		voice.volume_db = 1.
 	if voice.stream:
 		voice.pitch_scale = pitch
 		voice.play()

@@ -2,6 +2,7 @@ extends Node3D
 
 # The girl from the grocery note. "She has not moved, but she is closer."
 # Out in the street she only moves while nobody is looking at her.
+const Stalker := preload("res://stalker.gd")
 const Doll := preload("res://doll.gd")
 const SPEED := 3.3
 const REACH := 1.25
@@ -110,11 +111,11 @@ func struck(eye: Vector3, forward: Vector3, damage: int) -> bool:
 		return false
 	health -= damage
 	station.splash(global_position + Vector3.UP * .9, forward)
-	voice.stream = [preload("res://assets/real/sound/doll-hurt-1.wav"), preload("res://assets/real/sound/doll-hurt-3.wav")].pick_random()
+	voice.stream = Stalker.DOLL_HURT.pick_random()
 	if health <= 0:
 		dead = true
-		voice.stream = preload("res://assets/real/sound/doll-1.wav")
-		voice.pitch_scale = .8
+		voice.stream = Stalker.LAST_CRY[Stalker.Sound.DOLL]
+		voice.pitch_scale = 1.0
 		voice.play()
 		Doll.pose(model, "walk", .2)
 		var fall := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -129,7 +130,7 @@ func struck(eye: Vector3, forward: Vector3, damage: int) -> bool:
 
 
 func laugh() -> void:
-	voice.stream = preload("res://assets/real/sound/giggle.wav")
+	voice.stream = Stalker.WHISPERS[Stalker.Sound.DOLL]
 	voice.pitch_scale = randf_range(.94, 1.04)
 	voice.play()
 
@@ -182,7 +183,7 @@ func tick(delta: float) -> void:
 		laugh()
 	if gap.length() < REACH:
 		game.on_hit()
-		voice.stream = preload("res://assets/real/sound/doll-2.wav")
+		voice.stream = Stalker.SHRIEKS[Stalker.Sound.DOLL]
 		voice.play()
 		game.wounds.dark = .14
 		vanish(randf_range(22, 32))

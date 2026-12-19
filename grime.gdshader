@@ -20,13 +20,11 @@ uniform bool unwrapped = false;
 varying vec3 spot;
 varying vec3 facing;
 varying vec3 own;
-varying vec3 own_facing;
 
 void vertex() {
 	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	own = VERTEX;
-	own_facing = NORMAL;
 }
 
 float smear(float value, float low, float high) { return clamp((value - low) / (high - low), 0.0, 1.0); }
@@ -34,8 +32,7 @@ float smear(float value, float low, float high) { return clamp((value - low) / (
 void fragment() {
 	vec3 side = normalize(facing);
 	vec3 p = fixed_to_world ? spot : own;
-	vec3 n = fixed_to_world ? side : normalize(own_facing);
-	vec3 a = abs(n);
+	vec3 a = abs(cross(dFdx(p), dFdy(p)));
 	vec3 w = abs(side);
 	vec2 uv;
 	if (a.y >= a.x && a.y >= a.z) uv = p.xz;
@@ -68,9 +65,9 @@ void fragment() {
 	float pool = wet * step(.9, side.y) * step(spot.y, .35) * smear(texture(clouds, spot.xz * vec2(.0775, .0375)).a, .46, .58);
 	// The whole floor is damp, not only the puddles.
 	float damp = wet * step(.9, side.y) * step(spot.y, .35);
-	shine = mix(shine, shine * .50, damp);
-	colour *= mix(1.0, .45, pool);
-	shine = mix(shine, .07, pool);
+	shine = mix(shine, max(shine, .83), damp);
+	colour *= mix(1.0, .82, pool);
+	shine = mix(shine, .63, pool);
 	// Standing water picks up the pale end of the room at a low angle.
 	float graze = pow(1.0 - clamp(dot(normalize(VIEW), normalize((VIEW_MATRIX * vec4(side, 0.0)).xyz)), 0.0, 1.0), 4.0);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -81,7 +78,7 @@ void fragment() {
 	ALBEDO = colour;
 	ROUGHNESS = clamp(shine, .05, 1.0);
 	METALLIC = metal;
-	SPECULAR = mix(mix(.35, .6, damp), .9, pool);
+	SPECULAR = mix(.28, .11, damp) + .04 * pool;
 	if (unwrapped) {
 		vec3 vx = dFdx(VERTEX), vy = dFdy(VERTEX);
 		vec3 t = normalize(vx * dy.y - vy * dx.y + vec3(1e-7));

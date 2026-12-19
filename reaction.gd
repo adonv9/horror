@@ -11,6 +11,11 @@ const ARMS := [
 ]
 const FLINCH_TIME := .52
 
+var gait := 0.
+var dropping := false
+var lower := 0.
+var legs := []
+var hips := -1
 var variant := 0
 var body: Node3D
 var contact_at := .3
@@ -41,6 +46,13 @@ func setup(skeleton: Skeleton3D, shell: Node3D, kind: int) -> void:
 			var id := skeleton.find_bone(title)
 			chain.append(id if id >= 0 else skeleton.find_bone("mixamorig_" + title))
 		arms.append(chain)
+	if variant == 1:
+		hips = skeleton.find_bone("mixamorig_Hips")
+		for prefix in ["mixamorig_Left","mixamorig_Right"]:
+			var leg := []
+			for title in ["UpLeg","Leg","Foot","ToeBase"]:
+				leg.append(skeleton.find_bone(prefix+title))
+			legs.append(leg)
 	skeleton.add_child(self)
 
 
@@ -71,6 +83,18 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var skeleton := get_skeleton()
 	if not skeleton or not body:
 		return
+	if variant == 1:
+		crawl(skeleton)
+		if dropping:
+			return
+	elif variant == 4:
+		var sway := sin(gait*.31)
+		turn(skeleton,spine,Vector3(.12+.026*cos(gait*.62),sway*.17,.095*sway))
+		turn(skeleton,neck,Vector3(-.07,-sway*.08,-sway*.06))
+		for i in 2:
+			var side := 1. if i==0 else -1.
+			aim(skeleton, arms[i][0],arms[i][1],Vector3(.18*side,-1.,side*sin(gait*.31-.7)*.7),.68)
+			aim(skeleton, arms[i][1],arms[i][2],Vector3(.10*side,-1.,.2+side*sin(gait*.31-1.28)*.55),.66)
 	if swing >= 0 and not arms.is_empty():
 		claw(skeleton)
 	if flinch >= 0:
@@ -80,11 +104,29 @@ func _process_modification_with_delta(_delta: float) -> void:
 		turn(skeleton, neck, Vector3(-.42,.50*flinch_side,-.28*flinch_side) * jolt)
 
 
+func crawl(s: Skeleton3D) -> void:
+	var beat := gait*.89
+	var origin := s.get_bone_global_pose(hips)
+	origin.origin = s.to_local(body.to_global(Vector3(.042*sin(beat),.325+.016*cos(2*beat)-.21*lower,-.32)))
+	s.set_bone_global_pose(hips,origin)
+	turn(s,hips,Vector3(1.30+.24*lower,.07*sin(beat),.075*cos(beat)))
+	turn(s,neck,Vector3(-1.07+.8*lower,.08*sin(beat),.13))
+	for i in 2:
+		var side := 1. if i==0 else -1.
+		var reach := side*sin(beat)
+		var lift := maxf(0,side*cos(beat))*(1.-lower)
+		var leg: Array = legs[i]
+		aim(s,leg[0],leg[1],Vector3(side*.53,-.85+lower*.64,.21-.58*reach),1.)
+		aim(s,leg[1],leg[2],Vector3(side*.2,.04,-1.),1.)
+		aim(s,leg[2],leg[3],Vector3(side*.15,-.19,-1.),1.)
+		aim(s,arms[i][0],arms[i][1],Vector3(side*.51,-.82+.6*lower,-.18+.85*reach),1.)
+		aim(s,arms[i][1],arms[i][2],Vector3(-.21*side,-.87+.55*lift+.72*lower,.52+.32*reach),1.)
+
 func claw(skeleton: Skeleton3D) -> void:
 	var raise := smoothstep(0.0, contact_at*.62, swing)
 	var slash := smoothstep(contact_at*.66, contact_at*1.08, swing)
 	var weight := raise * (1.0 - smoothstep(contact_at+.14, contact_at+.46, swing))
-	var both := variant in [2, 4]
+	var both := variant == 2
 	var side := 1.0 if lead == 0 else -1.0
 	var twist := 0.0 if both else lerpf(-.42,.50,slash) * -side
 	turn(skeleton, spine, Vector3(lerpf(-.22,.36,slash), twist, 0) * weight)

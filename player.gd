@@ -52,7 +52,8 @@ func _ready() -> void:
 	camera.add_child(loadout)
 	hurt_audio.volume_db = -1.5
 	add_child(hurt_audio)
-	torch.position = Vector3(0.13, -0.07, 0)
+	torch.position = Vector3(-.2,-.11,0)
+	torch.light_specular = .11
 	torch.light_color = Color("#d5e0dc")
 	torch.light_cull_mask = 1
 	torch.light_energy = 2.45
@@ -97,17 +98,24 @@ func look(relative: Vector2) -> void:
 	camera.rotation.x = clampf(camera.rotation.x - relative.y * 0.0024, -1.26, 1.26)
 
 
+func _process(delta: float) -> void:
+	if not enabled:
+		return
+	loadout.carry(delta, self, camera)
+	var wide := 82.0 if sprinting else 77.0
+	camera.fov = lerpf(camera.fov,lerpf(wide,54.,smoothstep(0.,1.,loadout.aim)),1.-exp(-26.*delta))
+
+
 func _physics_process(delta: float) -> void:
 	if not enabled:
 		return
 	loadout.advance(delta)
 	loadout.visible = not pocket.raised
-	loadout.carry(delta, self, camera)
 	var movement := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).normalized()
-	sprinting = movement.length_squared() > 0.0 and not exhausted and not pocket.raised and Input.is_physical_key_pressed(KEY_SHIFT)
+	sprinting = movement.length_squared() > 0.0 and loadout.aim < .1 and not exhausted and not pocket.raised and Input.is_physical_key_pressed(KEY_SHIFT)
 	stamina = clampf(stamina + (-0.20 if sprinting else 0.24) * delta, 0.0, 1.0)
 	if stamina <= 0.0:
 		exhausted = true
@@ -117,22 +125,23 @@ func _physics_process(delta: float) -> void:
 	var speed := 6.35 if sprinting else (3.78 if not pocket.raised else 2.15)
 	velocity.x = move_toward(velocity.x, direction.x * speed, 30.0 * delta)
 	velocity.z = move_toward(velocity.z, direction.z * speed, 30.0 * delta)
-	velocity.y = -4.0
+	velocity.y = -1.0 if is_on_floor() else maxf(-14.,velocity.y-22.*delta)
 	if flying:
 		# Test runs only: straight where you look, through anything.
 		velocity = Vector3.ZERO
 		position += camera.global_basis * Vector3(movement.x, 0, movement.y) * (22.0 if sprinting else 8.0) * delta
 		stamina = 1.0
 	else:
-		if position.y > .5:
-			position.y = 0.0
+		# Flat station and street. Never teleport into the top of a low prop.
+		velocity.y = minf(velocity.y,0.)
 		move_and_slide()
+		if position.y < -1.0:
+			position.y = 0.
 
 	var horizontal := Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	step_phase += horizontal * delta * PI / (2.12 if sprinting else 1.86)
-	var bob := -cos(step_phase * TAU / PI) * minf(horizontal * 0.007, 0.044)
+	var bob := -cos(step_phase * TAU / PI) * minf(horizontal*.003,.018)*(1.-loadout.aim)
 	camera.position.y = lerpf(camera.position.y, 1.57 + bob, minf(delta * 16.0, 1.0))
-	camera.fov = lerpf(camera.fov, 82.0 if sprinting else 77.0, delta * 5.0)
 	if torch_on:
 		battery = maxf(battery - delta, 0.0)
 	update_light(delta)

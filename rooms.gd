@@ -84,7 +84,7 @@ func _ready() -> void:
 		source.max_distance = 45
 		source.unit_size = 6
 		add_child(source)
-	laugh.stream = load(SOUND + "giggle.wav")
+	laugh.stream = preload("res://assets/hush0.ogg")
 	bell.stream = load(SOUND + "cell-open.wav")
 	bell.position = Vector3(11 * CELL, 1.2, EDGE + 1)
 
@@ -226,11 +226,23 @@ func build_platform() -> void:
 	part(Vector3(mid, .004, EDGE - .62), Vector3(long, .006, .16), station.scanned("concrete_pavement", Color("#a8862e"), 1.0))
 	part(Vector3(mid, -.52, EDGE - .06), Vector3(long, 1.04, .12), station.architecture.wall)
 	var tunnel: Material = station.material(Color("#0a0c0d"))
-	part(Vector3(mid, -1.15, EDGE + 1.6), Vector3(long, .2, 3.4), tunnel)
-	part(Vector3(mid, 3.02, EDGE + 1.6), Vector3(long, .2, 3.4), tunnel)
-	part(Vector3(mid, 1, EDGE + 3.25), Vector3(long, 4.2, .1), tunnel)
-	for x: float in [WEST - .06, EAST + .06]:
-		part(Vector3(x, 1, EDGE + 1.6), Vector3(.12, 4.2, 3.4), tunnel)
+	# Continue both tracks through service tunnels beyond the stopping point.
+	part(Vector3(mid, -1.15, EDGE + 1.6), Vector3(long+48, .2, 3.4), tunnel)
+	part(Vector3(mid, 3.02, EDGE + 1.6), Vector3(long+48, .2, 3.4), tunnel)
+	part(Vector3(mid, 1, EDGE + 3.25), Vector3(long+48, 4.2, .1), tunnel)
+	for side in [-1,1]:
+		var mouth: float = WEST if side < 0 else EAST
+		part(Vector3(mouth+side*24,1,EDGE+1.6),Vector3(.1,4.2,3.4),tunnel)
+		part(Vector3(mouth+side*12,1,EDGE-.44),Vector3(24,4.2,.16),tunnel)
+		part(Vector3(mouth+side*12,-.1,EDGE-.03),Vector3(24,.2,.77),station.architecture.trim)
+		part(Vector3(mouth+side*12,.86,EDGE+.31),Vector3(24,.04,.04),station.architecture.pipe)
+		for j in 12:
+			var x: float = mouth + side*(j*2+.1)
+			part(Vector3(x,.43,EDGE+.31),Vector3(.05,.86,.05),station.architecture.pipe)
+			part(Vector3(x,2.77,EDGE+1.44),Vector3(.16,.29,3.55),station.architecture.trim)
+			part(Vector3(x,.82,EDGE+3.1),Vector3(.16,3.8,.18),station.architecture.trim)
+			if j%3==1:
+				part(Vector3(x,1.8,EDGE+2.99),Vector3(.58,.08,.04),station.material(Color("#859a94"),.65))
 	solid(Vector3(mid, 1.4, EDGE + .24), Vector3(long, 3.2, .3))
 	station.make_sign("PLATFORM 04", station.at(Vector2i(5, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
 	station.make_sign("PLATFORM 04  /  TRACTION POWER", station.at(Vector2i(10, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
@@ -304,9 +316,13 @@ func build_hall() -> void:
 	for x: float in [14.5, 16.5]:
 		for z: float in [1.5, 2.5]:
 			var foot := Vector3(x * CELL, 0, z * CELL)
-			part(foot + Vector3.UP * 1.45, Vector3(.62, 2.94, .62), stone, true)
-			for y in [.12, 2.74]:
-				part(foot + Vector3.UP * y, Vector3(.74, .24, .74), station.architecture.trim)
+			part(foot+Vector3.UP*1.46,Vector3(.6,2.92,.6),station.architecture.wall,true)
+			part(foot+Vector3.UP*.77,Vector3(.63,1.54,.63),station.scanned("long_white_tiles",Color("#7d7a63"),.8))
+			for band in [[.1,.2,.68],[1.54,.065,.66],[2.67,.1,.69],[2.82,.20,.82]]:
+				part(foot+Vector3.UP*band[0],Vector3(band[2],band[1],band[2]),station.architecture.trim)
+			for dx in [-.31,.31]:
+				for dz in [-.31,.31]:
+					part(foot+Vector3(dx,1.4,dz),Vector3(.035,2.5,.035),stone)
 	var seats: Node3D = station.prop(self, "painted_wooden_bench", Vector3(14.1 * CELL, 0, CELL - 1.14), 1.0, Color("#6c6357"))
 	seats.rotation.y = 0
 	for x: float in [14.55, 15.0]:
@@ -350,8 +366,16 @@ func build_hall() -> void:
 
 # Wires along the tops of the walls. Both ends turn into the wall.
 func wiring(look: Material) -> void:
+	# The cast ribs project to z=46.62. Carry the conduit on saddles clear of their faces.
+	for i in range(3,15):
+		var x := (i+.5)*CELL
+		var foot := Vector3(x,0,46.56)
+		part(foot+Vector3(0,.84,.034),Vector3(.442,1.68,.125),station.scanned("long_white_tiles",Color("#78837a"),.8))
+		for y in [.11,1.72,2.76]:
+			part(foot+Vector3.UP*y,Vector3(.49,.12,.24),station.architecture.trim)
+		part(foot+Vector3(0,2.54,.095),Vector3(.085,.18,.07),station.architecture.pipe)
 	for line in [[2.585, .020], [2.535, .014], [2.50, .011]]:
-		wire(Vector3(2.5 * CELL - .05, line[0], 46.66), Vector3(15.5 * CELL + .05, line[0], 46.66), line[1], Vector3.ZERO, look)
+		wire(Vector3(2.5 * CELL - .05, line[0], 46.71), Vector3(15.5 * CELL + .05, line[0], 46.71), line[1], Vector3.ZERO, look)
 	for z in range(1, 14):
 		for dz in [-1, 1]:
 			var x := 1

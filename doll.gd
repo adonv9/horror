@@ -4,6 +4,7 @@ const Stalker := preload("res://stalker.gd")
 
 static func make(clip := "walk", moment := 0.0) -> Node3D:
 	var model := (load(Stalker.VISUALS[Stalker.CEILING_ZOMBIE]) as PackedScene).instantiate() as Node3D
+	Stalker.stain_doll(model)
 	pose(model, clip, moment)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.extra_cull_margin = 2.0

@@ -13,11 +13,13 @@ float noise(vec3 p) {
 void vertex() { rest = COLOR.rgb * 2.0 - vec3(1.0, 0.0, 1.0); }
 void fragment() {
 	float rot = noise(rest * 9.0) * .48 + noise(rest * vec3(46.0, 17.0, 46.0)) * .34 + noise(rest * vec3(150.0, 60.0, 150.0)) * .18;
-	if (rot > .555 - smoothstep(1.30, 1.50, rest.y) * .12) discard;
+	// Only fray the hem. Keep the yoke continuous and dark.
+	float hem = smoothstep(.91,1.04,rest.y + .056*(rot-.5));
+	if (hem < .22 && rot > .40 + hem) discard;
 	float soak = noise(rest * 5.0 + 3.0);
 	float thread = dot(texture(weave, vec2(rest.x + rest.z, rest.y) * 5.0).rgb, vec3(.33));
-	vec3 c = thread * mix(vec3(1.15, .98, .76), vec3(.50, .44, .32), noise(rest * 8.0 + 9.0));
+	vec3 c = (.16+thread) * mix(vec3(.32,.092,.063), vec3(.10,.047,.034), noise(rest * 8.0 + 9.0));
 	c = mix(c, vec3(.085, .008, .006), smoothstep(.42, .72, soak + .25 * (1.0 - smoothstep(.95, 1.3, rest.y))));
-	ALBEDO = c * mix(.45, 1.0, smoothstep(.56, .47, rot));
+	ALBEDO = c * mix(.45, 1.0, 1.0-smoothstep(.47,.65,rot));
 	ROUGHNESS = .86;
 }

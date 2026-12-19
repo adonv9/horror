@@ -61,7 +61,7 @@ func _ready() -> void:
 	mesh.skeleton = NodePath("..")
 	mesh.extra_cull_margin = 1.0
 	Station.handheld(mesh)
-	mesh.set_surface_override_material(0, cloth("glove", Color("#4a4f49"), 11.0, 1.5, .75))
+	mesh.set_surface_override_material(0, cloth("glove", Color("#959386"), 11.0, .93, .53))
 	mesh.set_surface_override_material(1, cloth("rib", Color("#69635a"), 1.0, 1.6, .7, true))
 	add_child(grip)
 	var hold: Dictionary = grips.get(pose, {})
@@ -103,7 +103,21 @@ func flex() -> void:
 		if left:
 			turn = Quaternion(turn.x, -turn.y, -turn.z, turn.w)
 		skeleton.set_bone_pose_rotation(skeleton.find_bone(bone), turn)
+	if pose == "Pistol":
+		# Keep the middle knuckle outside the frame. Only the tip curls inward.
+		var first := skeleton.find_bone("f_index_01")
+		var joint := skeleton.get_bone_global_pose(first)
+		joint.origin = -skeleton.position + Vector3(.027,.027,-.036)
+		skeleton.set_bone_global_pose(first,joint)
+		point_finger(first, skeleton.find_bone("f_index_02"), Vector3(.08,-.05,-1.))
+		point_finger(skeleton.find_bone("f_index_02"),skeleton.find_bone("f_index_03"),Vector3(-.11-.12*squeeze,.03,-1.))
 	shown = Vector2(open, squeeze)
+
+func point_finger(a: int,b: int,axis: Vector3) -> void:
+	var joint := skeleton.get_bone_global_pose(a)
+	var old := skeleton.get_bone_global_pose(b).origin-joint.origin
+	joint.basis = Basis(Quaternion(old.normalized(),axis.normalized()))*joint.basis
+	skeleton.set_bone_global_pose(a,joint)
 
 
 func _process(delta: float) -> void:
@@ -118,6 +132,8 @@ func _process(delta: float) -> void:
 	var elbow := Vector3(wrist.x * .65 + (-.17 if left else .17), -.52, wrist.z * .45 + .02)
 	var aim := (skeleton.global_basis.orthonormalized().inverse() * (camera.global_basis * (elbow - wrist))).normalized()
 	var bend := Vector3.BACK.angle_to(aim)
-	if bend > .85:
-		aim = Vector3.BACK.slerp(aim, .85 / bend)
+	if bend > 1.49:
+		aim = Vector3.BACK.slerp(aim, 1.49 / bend)
 	skeleton.set_bone_pose_rotation(forearm, Quaternion(Vector3.BACK, aim))
+	var extension := clampf((elbow-wrist).length()/.42,1.,1.35)
+	skeleton.set_bone_pose_scale(forearm,Vector3(1.,1.,extension))

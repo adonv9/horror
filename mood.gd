@@ -10,7 +10,7 @@ static func air(sky: Environment, indoors: bool) -> void:
 	if not full():
 		return
 	sky.tonemap_mode = Environment.TONE_MAPPER_AGX
-	sky.ssr_enabled = true
+	sky.ssr_enabled = false
 	sky.ssr_max_steps = 64
 	sky.ssr_fade_in = .1
 	sky.ssr_fade_out = 1.2
@@ -46,7 +46,7 @@ static func lamp(light: OmniLight3D, power: float, shadows := true) -> void:
 	light.omni_range *= 1.45
 	light.omni_attenuation = 1.35
 	light.light_size = .06
-	light.light_specular = 1.4
+	light.light_specular = .16
 	light.shadow_enabled = shadows
 	light.shadow_bias = .06
 	light.shadow_normal_bias = 1.2

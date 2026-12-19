@@ -17,7 +17,9 @@ func crossing(a,b):
 				var l=(p[(k+1)%3]-p[k]).length(); var d=(hit.position-p[k]).length()
 				if d>.012 and d<l-.012: n+=1
 	return n
-func add(nm,mesh,at,new): list.append({"name":nm,"mesh":mesh,"at":at,"box":(at*mesh.get_aabb()).grow(-.004),"new":new})
+func inset(bounds: AABB) -> AABB:
+	return bounds.grow(-minf(.004, bounds.size[bounds.size.min_axis_index()] * .45))
+func add(nm,mesh,at,new): list.append({"name":nm,"mesh":mesh,"at":at,"box":inset(at*mesh.get_aabb()),"new":new})
 func _initialize(): run()
 func run():
 	var g=load("res://main.tscn").instantiate(); root.add_child(g); current_scene=g; await physics_frame
@@ -33,13 +35,15 @@ func run():
 		elif item is MeshInstance3D and item.mesh and not (item.mesh is BoxMesh and item.mesh.size.y<.35 and item.mesh.size.x>2.5):
 			var root_item=item; while root_item.get_parent()!=s.outside and root_item.get_parent(): root_item=root_item.get_parent()
 			var path=item.name; for j in item.mesh.get_surface_count(): var mt=item.mesh.surface_get_material(j); if mt and mt.resource_name: path=mt.resource_name
-			list.append({"name":"prop:"+str(path),"mesh":item.mesh,"at":item.global_transform,"box":(item.global_transform*item.mesh.get_aabb()).grow(-.004),"new":false,"root":root_item})
+			list.append({"name":"prop:"+str(path),"mesh":item.mesh,"at":item.global_transform,"box":inset(item.global_transform*item.mesh.get_aabb()),"new":false,"root":root_item})
+	list.sort_custom(func(a,b): return a.box.position.x < b.box.position.x)
 	var found={}; var pairs=0
 	for i in list.size():
 		var a=list[i]
-		if a.box.position.y>12: continue
 		for j in range(i+1,list.size()):
 			var b=list[j]
+			if b.box.position.x > a.box.end.x: break
+			if minf(a.box.position.y,b.box.position.y)>12: continue
 			if not a.box.intersects(b.box) or a.get("root")!=null and a.get("root")==b.get("root"): continue
 			if a.name.begins_with("kit:") and b.name.begins_with("kit:"): continue
 			pairs+=1; var n=crossing(a,b)+crossing(b,a)
