@@ -1,28 +1,40 @@
 extends CharacterBody3D
 
 signal take_hit
+# How hard the next blow lands.
+var blow := 1
 
 const Pocket := preload("res://pocket.gd")
 const Loadout := preload("res://loadout.gd")
-const FULL_CHARGE := 34.0
+const FULL_CHARGE := 130.0
+const HURT_SOUNDS := [
+	preload("res://assets/player-hurt.ogg"), preload("res://assets/player-hurt-2.ogg")
+]
 
 var camera := Camera3D.new()
 var torch := SpotLight3D.new()
 var battery := FULL_CHARGE
 var spares := 0
+var medkits := 0
 var pocket := Pocket.new()
 var loadout := Loadout.new()
 var stamina := 1.0
 var torch_on := true
+var concealed := false
 var enabled := false
 var sprinting := false
 var exhausted := false
+var flicker_timer := 0.0
+var sputter := 1.0
 var step_phase := 0.0
 var damage := 0.0
+var hurt_audio := AudioStreamPlayer.new()
+var hurt_index := 0
 
 
 func _ready() -> void:
 	collision_layer = 2
+	collision_mask = 13
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.30
@@ -37,6 +49,8 @@ func _ready() -> void:
 	camera.add_child(torch)
 	camera.add_child(pocket)
 	camera.add_child(loadout)
+	hurt_audio.volume_db = -1.5
+	add_child(hurt_audio)
 	torch.position = Vector3(0.13, -0.07, 0)
 	torch.light_color = Color("#d5e0dc")
 	torch.light_cull_mask = 1
@@ -45,8 +59,8 @@ func _ready() -> void:
 	torch.spot_angle = 33.0
 	torch.spot_angle_attenuation = 0.85
 	torch.shadow_enabled = true
-	torch.shadow_bias = 0.2
-	torch.shadow_normal_bias = 2.0
+	torch.shadow_bias = .38
+	torch.shadow_normal_bias = 1.0
 	floor_snap_length = 0.18
 
 
@@ -57,10 +71,24 @@ func store_battery() -> bool:
 	return true
 
 
+func store_medkit() -> bool:
+	if medkits >= Pocket.MED_SLOTS:
+		return false
+	medkits += 1
+	return true
+
+
 func replace_battery() -> void:
 	if spares > 0 and battery < FULL_CHARGE - 0.5:
 		spares -= 1
 		battery = FULL_CHARGE
+
+
+func play_hurt() -> void:
+	hurt_audio.stream = HURT_SOUNDS[hurt_index]
+	hurt_index = (hurt_index + 1) % HURT_SOUNDS.size()
+	hurt_audio.pitch_scale = randf_range(.94,1.04)
+	hurt_audio.play()
 
 
 func look(relative: Vector2) -> void:
@@ -73,6 +101,7 @@ func _physics_process(delta: float) -> void:
 		return
 	loadout.advance(delta)
 	loadout.visible = not pocket.raised
+	loadout.carry(delta, self, camera)
 	var movement := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
@@ -91,13 +120,36 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var horizontal := Vector2(get_real_velocity().x, get_real_velocity().z).length()
-	step_phase += horizontal * delta * 4.2
-	var bob := sin(step_phase) * minf(horizontal * 0.007, 0.044)
+	step_phase += horizontal * delta * PI / (2.12 if sprinting else 1.86)
+	var bob := -cos(step_phase * TAU / PI) * minf(horizontal * 0.007, 0.044)
 	camera.position.y = lerpf(camera.position.y, 1.57 + bob, minf(delta * 16.0, 1.0))
 	camera.fov = lerpf(camera.fov, 82.0 if sprinting else 77.0, delta * 5.0)
 	if torch_on:
 		battery = maxf(battery - delta, 0.0)
-	torch.visible = torch_on and battery > 0.0
-	torch.light_energy = (1.38 + 1.07 * clampf(battery / 7.0, 0.0, 1.0)) * (1.0 - damage * 0.52)
-	camera.rotation.z = damage * 0.055
+	update_light(delta)
+	var kick := pow(damage, 3.0)
+	camera.h_offset = kick * .038 * sin(damage*52)
+	camera.v_offset = kick * .026 * cos(damage*74)
+	camera.rotation.z = kick * .062 * sin(damage*29)
 	damage = maxf(damage - delta * 0.7, 0.0)
+
+
+func update_light(delta: float) -> void:
+	var remaining := clampf(battery/FULL_CHARGE,0,1)
+	torch.visible = torch_on
+	if not torch.visible or remaining >= .10:
+		flicker_timer = 0
+		sputter = 1
+	else:
+		flicker_timer -= delta
+		if flicker_timer <= 0:
+			if sputter < 1:
+				sputter = 1
+				flicker_timer = randf_range(.15,.55)+remaining*6
+			else:
+				sputter = randf_range(.06,.32)
+				flicker_timer = randf_range(.065,.19)
+	# A dead cell still leaves a weak ember, so the player is never fully blind.
+	var strength := .45+2*remaining if remaining > 0 else .55
+	var waver := sputter if remaining > 0 else maxf(sputter,.55)
+	torch.light_energy = strength * waver * (1-damage*.52)

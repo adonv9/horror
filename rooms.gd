@@ -1,0 +1,371 @@
+extends Node3D
+
+# The three places in the station worth remembering: the platform where the last
+# service came in, the mess room by the pass, and the ticket hall by the gate.
+const Doll := preload("res://doll.gd")
+const DEAD := "res://assets/real/dead/"
+const CELL := 3.2
+const EDGE := 16.5 * CELL
+const WEST := 2.5 * CELL
+const EAST := 15.5 * CELL
+const SOUND := "res://assets/real/sound/"
+
+var station: Node3D
+var riders: Array[Node3D] = []
+var flesh := {}
+var guests: Array[Node3D] = []
+var coach_lamps: Array[OmniLight3D] = []
+var tubes: Array[MeshInstance3D] = []
+var clerk: Node3D
+var booth_lamp: OmniLight3D
+const Station := preload("res://station.gd")
+const BEFORE := ["LINE 04", "LAST SERVICE  00:40", "DELAYED"]
+const AFTER := ["LINE 04", "LAST SERVICE  02:17", "NOW BOARDING"]
+var board: Node3D
+var board_ink: MeshInstance3D
+var powered := false
+var since := 0.0
+var card_gone := false
+var laugh := AudioStreamPlayer3D.new()
+var bell := AudioStreamPlayer3D.new()
+
+
+# Someone who never got off: seated at `at`, facing +Z before the turn.
+func dead_person(at: Vector3, turn: float, who: String, pool := .012) -> Node3D:
+	var body := MeshInstance3D.new()
+	body.mesh = load(DEAD + who + ".res")
+	var key := who[0]
+	if not flesh.has(key):
+		var surface := StandardMaterial3D.new()
+		surface.albedo_texture = load(DEAD + key + ".jpg")
+		surface.roughness_texture = load(DEAD + key + "_rough.jpg")
+		surface.metallic_specular = .35
+		surface.albedo_color = Color("#cfd0cc")
+		flesh[key] = surface
+	body.material_override = flesh[key]
+	body.position = at
+	body.rotation.y = turn
+	add_child(body)
+	if pool > 0:
+		stain("pool", Vector3(at.x, pool, at.z) + Basis.from_euler(Vector3(0, turn, 0)) * Vector3(.05, 0, .42), Vector3(-PI * .5, at.x * 3.0, 0), Vector2(1.15, .95))
+	return body
+
+
+# Blood on a surface: a pool for floors, a clawed smear for walls.
+func stain(kind: String, at: Vector3, turn: Vector3, size: Vector2) -> MeshInstance3D:
+	if not flesh.has(kind):
+		var surface := StandardMaterial3D.new()
+		surface.albedo_texture = load(DEAD + kind + ".png")
+		surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		surface.roughness = .32 if kind == "pool" else .7
+		surface.cull_mode = BaseMaterial3D.CULL_DISABLED
+		flesh[kind] = surface
+	var mark := MeshInstance3D.new()
+	var sheet := QuadMesh.new()
+	sheet.size = size
+	mark.mesh = sheet
+	mark.material_override = flesh[kind]
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position = at
+	mark.rotation = turn
+	add_child(mark)
+	return mark
+
+
+func _ready() -> void:
+	station = get_parent()
+	build_platform()
+	build_mess()
+	build_hall()
+	for source: AudioStreamPlayer3D in [laugh, bell]:
+		source.max_distance = 45
+		source.unit_size = 6
+		add_child(source)
+	laugh.stream = load(SOUND + "giggle.wav")
+	bell.stream = load(SOUND + "cell-open.wav")
+	bell.position = Vector3(11 * CELL, 1.2, EDGE + 1)
+
+
+func part(at: Vector3, size: Vector3, surface: Material, solid := false) -> MeshInstance3D:
+	return station.box(self, at, size, surface, solid)
+
+
+# Something to bump into that is never drawn.
+func solid(at: Vector3, size: Vector3) -> void:
+	var block := part(at, size, station.architecture.trim, true)
+	block.mesh = null
+	for child in block.get_children():
+		if child is MeshInstance3D:
+			child.free()
+
+
+func text(words: String, at: Vector3, turn: float, room: Vector2, color: Color) -> void:
+	Station.letters(self, words, at, turn, room, color)
+
+
+# --- The flip-letter departure board -----------------------------------------
+
+const FLAPS := 19
+const FLAP := Vector2(.146, .205)
+var glyphs := {}
+
+func build_board(at: Vector3, turn: float) -> void:
+	board = Node3D.new()
+	board.position = at
+	board.rotation.y = turn
+	add_child(board)
+	var leaf := BoxMesh.new()
+	leaf.size = Vector3(FLAP.x - .012, FLAP.y * .5 - .008, .012)
+	var leaves := MultiMesh.new()
+	leaves.transform_format = MultiMesh.TRANSFORM_3D
+	leaves.mesh = leaf
+	leaves.instance_count = FLAPS * 6
+	for i in FLAPS * 3:
+		var spot := flap_at(i)
+		for half in 2:
+			# Old flaps never hang quite straight.
+			var lean := Basis.from_euler(Vector3((.05 if half else -.05) + sin(i * 5.3 + half) * .03, 0, sin(i * 3.1) * .006))
+			leaves.set_instance_transform(i * 2 + half, Transform3D(lean, spot + Vector3(0, FLAP.y * (.25 if half else -.25), 0)))
+	var rows := MultiMeshInstance3D.new()
+	rows.multimesh = leaves
+	rows.material_override = station.worn(Color("#24282a"))
+	rows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	board.add_child(rows)
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, .35, .75)
+	glow.light_color = Color("#e6c48c")
+	glow.light_energy = .42
+	glow.omni_range = 2.3
+	board.add_child(glow)
+	print_board(BEFORE)
+
+
+func flap_at(index: int) -> Vector3:
+	return Vector3((index % FLAPS - (FLAPS - 1) * .5) * FLAP.x, (1 - index / FLAPS) * (FLAP.y + .018), .008)
+
+
+# One mesh for the whole board, with each letter centred on its own flap.
+func print_board(rows: Array) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in FLAPS * 3:
+		var row: String = rows[i / FLAPS]
+		var mark := row[i % FLAPS] if i % FLAPS < row.length() else " "
+		if mark == " ":
+			continue
+		if not glyphs.has(mark):
+			var shape := TextMesh.new()
+			shape.font = preload("res://assets/real/font/BarlowCondensed-SemiBold.ttf")
+			shape.font_size = 64
+			shape.pixel_size = .00335
+			shape.curve_step = 4.0
+			shape.depth = .004
+			shape.text = mark
+			var flat := ArrayMesh.new()
+			flat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shape.get_mesh_arrays())
+			glyphs[mark] = [flat, shape.get_aabb().get_center()]
+		var middle: Vector3 = glyphs[mark][1]
+		# Every letter sits on the same baseline; only its width is centred.
+		tool.append_from(glyphs[mark][0], 0, Transform3D(Basis.IDENTITY, flap_at(i) + Vector3(-middle.x, 0 if mark != ":" else -middle.y, .011)))
+	if not board_ink:
+		board_ink = MeshInstance3D.new()
+		board_ink.material_override = station.material(Color("#d8c692"))
+		board_ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		board.add_child(board_ink)
+		var crease := StandardMaterial3D.new()
+		crease.albedo_color = Color("#0b0c0c")
+		for line in 3:
+			station.box(board, Vector3(0, (1 - line) * (FLAP.y + .018), .0235), Vector3(FLAPS * FLAP.x, .005, .002), crease)
+	board_ink.mesh = tool.commit()
+
+
+func flip_board(rows: Array) -> void:
+	var turning := create_tween()
+	for step in 10:
+		turning.tween_callback(func() -> void:
+			var mixed := []
+			for row: String in rows:
+				var line := ""
+				for i in row.length():
+					line += row[i] if row[i] == " " or step * 2 > i * .8 + 2 else "ABDEHKLNORSTV0247"[randi() % 17]
+				mixed.append(line)
+			print_board(mixed))
+		turning.tween_interval(.07)
+	turning.tween_callback(print_board.bind(rows))
+
+
+# Wall covering to shoulder height on every wall of a block of cells.
+func clad(area: Rect2i, surface: Material, height: float) -> void:
+	for x in range(area.position.x, area.end.x):
+		for z in range(area.position.y, area.end.y):
+			var cell := Vector2i(x, z)
+			for side: Vector2i in station.MOVES:
+				if not station.has_wall(cell, side):
+					continue
+				var face: Vector3 = station.at(cell) + Vector3(side.x, 0, side.y) * 1.468
+				part(face + Vector3.UP * height * .5, Vector3(.02, height, CELL) if side.x else Vector3(CELL, height, .02), surface)
+				part(face + Vector3.UP * height, Vector3(.045, .05, CELL) if side.x else Vector3(CELL, .05, .045), station.architecture.trim)
+
+
+func pave(area: Rect2i, surface: Material) -> void:
+	var size := Vector2(area.size) * CELL
+	var middle := (Vector2(area.position) + Vector2(area.size) * .5 - Vector2(.5, .5)) * CELL
+	part(Vector3(middle.x, -.005, middle.y), Vector3(size.x - .25, .012, size.y - .25), surface)
+
+
+# --- Platform and train ------------------------------------------------------
+
+func build_platform() -> void:
+	var long := EAST - WEST
+	var mid := (EAST + WEST) * .5
+	pave(Rect2i(3, 15, 13, 2), station.scanned("granite_tile", Color("#6d6f6c"), .6))
+	clad(Rect2i(3, 15, 13, 2), station.scanned("long_white_tiles", Color("#75817a"), .8), 1.75)
+	part(Vector3(mid, .004, EDGE - .62), Vector3(long, .006, .16), station.scanned("concrete_pavement", Color("#a8862e"), 1.0))
+	part(Vector3(mid, -.52, EDGE - .06), Vector3(long, 1.04, .12), station.architecture.wall)
+	var tunnel: Material = station.material(Color("#0a0c0d"))
+	part(Vector3(mid, -1.15, EDGE + 1.6), Vector3(long, .2, 3.4), tunnel)
+	part(Vector3(mid, 3.02, EDGE + 1.6), Vector3(long, .2, 3.4), tunnel)
+	part(Vector3(mid, 1, EDGE + 3.25), Vector3(long, 4.2, .1), tunnel)
+	for x: float in [WEST - .06, EAST + .06]:
+		part(Vector3(x, 1, EDGE + 1.6), Vector3(.12, 4.2, 3.4), tunnel)
+	solid(Vector3(mid, 1.4, EDGE + .24), Vector3(long, 3.2, .3))
+	station.make_sign("PLATFORM 04", station.at(Vector2i(4, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
+	station.make_sign("PLATFORM 04  /  TRACTION POWER", station.at(Vector2i(9, 13)) + Vector3(0, 2.38, 1.43), PI, Color("#c9bd92"))
+	station.make_sign("LARCH STREET", station.at(Vector2i(6, 15)) + Vector3(0, 2.2, -1.43), 0.0, Color("#b9c4bd"))
+	for x in [5, 12]:
+		station.fixture(station.at(Vector2i(x, 15)), Color("#8fa3ad"), .26)
+	for x: float in [7.5, 10.5]:
+		station.prop(self, "painted_wooden_bench", Vector3(x * CELL, 0, 15 * CELL - 1.12), 1.0, Color("#6c6357"))
+	station.prop(self, "metal_trash_can", Vector3(6.4 * CELL, 0, 15 * CELL - 1.1), .85, Color("#6b6c69"))
+	station.dressing_pages.append(Vector3(10.4 * CELL, 0, 15.7 * CELL))
+	build_train()
+
+
+func build_train() -> void:
+	var train: Node3D = preload("res://train.gd").new()
+	train.rooms = self
+	train.position.z = EDGE + .42
+	add_child(train)
+	train.build(WEST, EAST)
+
+
+# --- Mess room ---------------------------------------------------------------
+
+func build_mess() -> void:
+	var area := Rect2i(1, 9, 3, 3)
+	pave(area, station.scanned("old_linoleum_flooring_01", Color("#75695a"), .5))
+	clad(area, station.scanned("blue_plaster_weathered", Color("#66706b"), .5), 1.3)
+	# Obstacles stand on cell corners, clear of the lines creatures walk along.
+	var middle := Vector3(2.5 * CELL, 0, 10.5 * CELL)
+	var wood := Color("#7d6b57")
+	for z in [-.33, .33]:
+		station.prop(self, "WoodenTable_01", middle + Vector3(0, 0, z), 1.0, wood)
+	solid(middle + Vector3.UP * .3, Vector3(1.8, .6, 1.3))
+	var seats := [[Vector3(-.42, 0, -1.08), -PI * .5], [Vector3(.42, 0, -1.08), PI * .5], [Vector3(-.42, 0, 1.08), -PI * .5], [Vector3(.55, 0, 1.22), PI - .7]]
+	for i in 4:
+		station.prop(self, "SchoolChair_01", middle + seats[i][0], .86, Color("#756a5b")).rotation.y = seats[i][1]
+	var diners := ["d_chair", "a_chair", "c_chair"]
+	for i in 3:
+		var spot: Vector3 = middle + seats[i][0]
+		guests.append(dead_person(Vector3(spot.x, .464, spot.z), seats[i][1], diners[i]))
+	stain("smear", middle + Vector3(-.2, .557, .05), Vector3(-PI * .5, .5, 0), Vector2(.7, .9))
+	station.prop(self, "vintage_electric_kettle", middle + Vector3(-.05, .55, .02), .9, Color("#8b8578")).rotation.y = .7
+	for place: Vector3 in [Vector3(-.48, .55, -.42), Vector3(.48, .55, -.42), Vector3(-.48, .55, .42), Vector3(.48, .55, .42)]:
+		var plate := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = .11
+		disc.bottom_radius = .08
+		disc.height = .016
+		plate.mesh = disc
+		plate.material_override = station.material(Color("#8d897c"))
+		plate.position = middle + place + Vector3.UP * .009
+		add_child(plate)
+		station.piece(self, "russian_food_cans_01", "can_cond", middle + place + Vector3(.2, .065, .05), Color("#8f877a"))
+	station.fixture(middle, Color("#c79a63"), .28)
+	station.prop(self, "wooden_bookshelf_worn", Vector3(3 * CELL + 1.14, 0, 10 * CELL), .95, Color("#6f6353")).rotation.y = -PI * .5
+	station.prop(self, "vintage_microwave", Vector3(3 * CELL + 1.12, .0, 9.35 * CELL), 1.0, Color("#7c776c")).rotation.y = -PI * .5
+	station.prop(self, "standing_chalkboard_01", Vector3(2.1 * CELL, 0, 11 * CELL + 1.0), .95, Color("#6f6a60")).rotation.y = PI - .25
+
+
+func took_pass() -> void:
+	card_gone = true
+
+
+# --- Ticket hall -------------------------------------------------------------
+
+func build_hall() -> void:
+	var area := Rect2i(13, 1, 5, 3)
+	pave(area, station.scanned("floor_tiles_06", Color("#7d796f"), .45))
+	clad(area, station.scanned("long_white_tiles", Color("#7d7a63"), .8), 1.5)
+	var stone: Material = station.scanned("granite_tile", Color("#6f6a62"), .7)
+	for x: float in [14.5, 16.5]:
+		for z: float in [1.5, 2.5]:
+			var foot := Vector3(x * CELL, 0, z * CELL)
+			part(foot + Vector3.UP * 1.45, Vector3(.62, 2.94, .62), stone, true)
+			for y in [.12, 2.74]:
+				part(foot + Vector3.UP * y, Vector3(.74, .24, .74), station.architecture.trim)
+	var seats: Node3D = station.prop(self, "painted_wooden_bench", Vector3(14.1 * CELL, 0, CELL - 1.14), 1.0, Color("#6c6357"))
+	seats.rotation.y = 0
+	for x: float in [14.55, 15.0]:
+		station.prop(self, "painted_wooden_bench", Vector3(x * CELL, 0, CELL - 1.14), 1.0, Color("#6c6357"))
+	# Train times, hung across the middle of the hall.
+	var hang := Vector3(15.5 * CELL, 2.42, 2 * CELL)
+	part(hang, Vector3(.14, .74, 3.0), station.architecture.sign)
+	for z in [-1.2, 1.2]:
+		part(hang + Vector3(0, .42, z), Vector3(.03, .2, .03), station.architecture.pipe)
+	build_board(hang + Vector3(-.075, 0, 0), -PI * .5)
+	Station.enamel(self, "<  PLATFORM 04", hang + Vector3(.08, 0, 0), PI * .5, Vector2(2.9, .6), Color("#cfd0bd"))
+	# The ticket office sticks out from the south wall.
+	var office := Vector3(14 * CELL, 0, 3 * CELL + 1.07)
+	var boards: Material = station.scanned("dark_wooden_planks", Color("#5b4a3c"), .8)
+	part(office + Vector3(0, .5, 0), Vector3(2.5, 1.0, .78), boards)
+	part(office + Vector3(0, 1.02, -.05), Vector3(2.64, .06, .94), station.architecture.trim)
+	part(office + Vector3(0, 2.62, 0), Vector3(2.5, .60, .78), boards)
+	part(office + Vector3(0, 1.68, .37), Vector3(2.5, 1.3, .02), station.material(Color("#15140f")))
+	for x in [-1.2, 1.2]:
+		part(office + Vector3(x, 1.68, 0), Vector3(.1, 1.3, .78), boards)
+	for i in 9:
+		part(office + Vector3(-1.0 + i * .25, 1.68, -.37), Vector3(.018, 1.3, .018), station.architecture.pipe)
+	solid(office + Vector3.UP * 1.45, Vector3(2.5, 2.9, .78))
+	text("TICKETS", office + Vector3(0, 2.62, -.39), PI, Vector2(1.5, .26), Color("#c7b27a"))
+	# Face down on the counter, arms hanging out between the bars.
+	clerk = Node3D.new()
+	add_child(clerk)
+	dead_person(office + Vector3(.125, .005, .27), PI, "a_desk", -1.0).reparent(clerk)
+	for mark in [["pool", Vector3(.10, 1.054, -.16), Vector3(-PI * .5, .4, 0), Vector2(.95, .62)], ["smear", Vector3(-.10, .66, -.398), Vector3(0, PI, 0), Vector2(.34, .72)], ["smear", Vector3(.36, .60, -.399), Vector3(0, PI, .05), Vector2(.30, .84)], ["pool", Vector3(.15, .012, -.72), Vector3(-PI * .5, 1.2, 0), Vector2(.9, .6)]]:
+		stain(mark[0], office + mark[1], mark[2], mark[3]).reparent(clerk)
+	clerk.hide()
+	booth_lamp = OmniLight3D.new()
+	booth_lamp.position = office + Vector3(.1, 2.15, -.22)
+	booth_lamp.light_color = Color("#dba85f")
+	booth_lamp.light_energy = 0
+	booth_lamp.omni_range = 2.4
+	add_child(booth_lamp)
+	station.fixture(station.at(Vector2i(15, 2)), Color("#94a5a0"), .24)
+
+
+# --- What happens here -------------------------------------------------------
+
+func power_up() -> void:
+	powered = true
+	since = 0
+	bell.play()
+	clerk.show()
+	flip_board(AFTER)
+
+
+func tick(delta: float, player: Node3D) -> void:
+	if not powered:
+		return
+	var before := since
+	since += delta
+	if before < 2.6 and since >= 2.6:
+		laugh.position = Vector3(clampf(player.global_position.x - 5, WEST, EAST), 1.2, EDGE + 2)
+		laugh.play()
+	var lit := (since > .7 and since < .85) or (since > 1.15 and fmod(since, 6.7) > .14 and (since < 9 or fmod(since, 2.9) > .07))
+	for lamp in coach_lamps:
+		lamp.light_energy = 2.4 if lit else 0.0
+	for i in tubes.size():
+		tubes[i].material_override = station.material(Color("#e8dcb0"), 1.5) if lit and not tubes[i].get_meta("lit", false) else (station.material(Color("#23231f")) if not lit and tubes[i].get_meta("lit", false) else tubes[i].material_override)
+		tubes[i].set_meta("lit", lit)
+	booth_lamp.light_energy = .9 if fmod(since, 4.3) > .12 else .1
