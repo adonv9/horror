@@ -1,0 +1,13 @@
+config_version=5
+[application]
+config/name="Last Service - Platform Six"
+run/main_scene="res://main.tscn"
+config/use_custom_user_dir=false
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="forward_plus"
+[debug]
+file_logging/enable_file_logging=false

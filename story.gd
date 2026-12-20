@@ -26,10 +26,10 @@ func intro(_station: Node3D) -> Array:
 
 func street(town: Node3D) -> Array:
 	return [
-		{"text": "The gate is open. Ines shut it for a reason.", "time": 4.6, "light": 1.4, "from": Vector3(56.9, 1.57, 61.6), "to": Vector3(57.2, 1.57, 59.4), "look": Vector3(57.6, 1.5, 65.4), "look_to": Vector3(57.6, 1.9, 65.4)},
-		{"text": "Police received calls from thirty homes. Every caller saw the same girl at 02:17.", "time": 7.4, "from": Vector3(62, 1.57, 58), "to": Vector3(50, 1.57, 52), "look": Vector3(46, 1, 34), "look_to": Vector3(40, 1.5, 26)},
-		{"text": "They locked one child-sized figure in a cell. It vanished when the lights failed.", "time": 6.2, "from": Vector3(50, 1.57, 29.4), "to": Vector3(45.4, 1.57, 27.6), "look": Vector3(41.6, 3.2, 21), "look_to": Vector3(41.6, 2.2, 21)},
-		{"text": "Now it is in the square, between you and the yard.", "time": 5.6, "start": town.show_omen, "from": Vector3(57.6, 1.6, 63.2), "to": Vector3(57.5, 1.55, 61.0), "look": Vector3(56.0, 1.1, 52), "look_to": Vector3(56.0, 1.0, 52)},
+		{"text": "The gate is open. Ines shut it for a reason.", "time": 4.6, "light": 1.4, "from": Vector3(40.9, .7, 61.6), "to": Vector3(41.2, 2.1, 59.4), "look": Vector3(41.6, 1.5, 65.4), "look_to": Vector3(41.6, 1.9, 65.4)},
+		{"text": "Police received calls from thirty homes. Every caller saw the same girl at 02:17.", "time": 7.4, "from": Vector3(62, 7.6, 58), "to": Vector3(50, 9.2, 52), "look": Vector3(46, 1, 34), "look_to": Vector3(40, 1.5, 26)},
+		{"text": "They locked one child-sized figure in a cell. It vanished when the lights failed.", "time": 6.2, "from": Vector3(50, 1.5, 29.4), "to": Vector3(45.4, 1.8, 27.6), "look": Vector3(41.6, 3.2, 21), "look_to": Vector3(41.6, 2.2, 21)},
+		{"text": "Now it’s standing in the road.", "time": 5.6, "start": town.show_omen, "from": Vector3(41.6, 1.6, 63.2), "to": Vector3(41.5, 1.55, 61.0), "look": Vector3(41.0, 1.1, 52), "look_to": Vector3(41.0, 1.0, 52)},
 	]
 
 

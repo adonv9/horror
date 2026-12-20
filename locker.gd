@@ -159,10 +159,9 @@ func update(player: Node3D, enemies: Array, delta: float) -> void:
 func reveal() -> void:
 	for c in searches:
 		if not c.slain:
-			c.chasing = true
-			c.chase_time = 5
-			c.last_known = CELL
-			c.attack_delay = .68
+			c.chasing = false
+			c.chase_time = 0
+			c.suspicion = 0
 	searches.clear()
 	opener = null
 

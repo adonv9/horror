@@ -62,6 +62,10 @@ The 14 WAV files were synthesized for this project from noise, filters, oscillat
 - Undertow and Wire are original synthesized game music. No reference soundtrack samples were used.
 - Original shopping trolley mesh and four wrist motion curves created for Last Service in Blender 4.3.
 
+## Platform Six preview
+
+Original Blender environments, stage scripts, baked lighting and dialogue for Last Service. The preview uses the existing game material, creature and sound libraries credited here. The temporary dialogue track was generated with vidIQ for the preview. Check voice licensing before a commercial release.
+
 ## Pistol and audio
 
 - [FPS pistol animations](https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d) by Cransh, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original glTF and textures via [ZERO_FRAME](https://github.com/xssl9/ZERO_FRAME/tree/HEAD/assets/weapons/pistol). Adjusted camera framing and grip angle, retargeted wrist and finger motion onto the Last Service arm meshes, added timed audio in Godot.

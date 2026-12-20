@@ -41,7 +41,7 @@ func run():
 	var r=e.duplicate(); r.pressed=false; Input.parse_input_event(r); ok("flies %.1f m"%p.distance_to(g.player.position),g.player.position.y>1 and p.distance_to(g.player.position)>5); await press("Fly through walls"); await key(KEY_F1)
 	for i in 10: await physics_frame
 	ok("lands again",absf(g.player.position.y)<.3)
-	for q in [["Street",Vector2i(18,20)],["Police station",Vector2i(13,7)],["Grocery",Vector2i(7,10)],["Back yard door",Vector2i(16,4)]]:
+	for q in [["Street",Vector2i(13,20)],["Police station",Vector2i(13,7)],["Grocery",Vector2i(7,10)],["Back yard door",Vector2i(16,4)]]:
 		await press(q[0]); g=current_scene; ok(q[0]+" "+str(g.station.cell_at(g.player.position)),g.mode=="play" and g.station.stage==3 and g.station.cell_at(g.player.position)==q[1])
 	ok("yard door unlocks",g.station.step==g.station.HUNTED)
 	await press("Show speed"); await key(KEY_F1); await process_frame; ok("speed shown: "+tools().readout.text,tools().readout.visible)

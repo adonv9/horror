@@ -64,6 +64,9 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(wounds)
+	var hud := preload("res://combat_hud.gd").new()
+	hud.game=self
+	layer.add_child(hud)
 	pickup_sound.stream = preload("res://assets/real/sound/pickup.wav")
 	pickup_sound.volume_db = -8
 	add_child(pickup_sound)
@@ -198,7 +201,7 @@ func warm_up(cells: Array) -> void:
 func enter_town(saved := {}) -> void:
 	var first := saved.is_empty()
 	change_level(Town.new())
-	warm_up([Vector2i(18, 20), Vector2i(13, 9), Vector2i(5, 8), Vector2i(8, 12), Vector2i(13, 4), Vector2i(11, 1), Vector2i(24, 9), Vector2i(20, 12), Vector2i(2, 16)])
+	warm_up([Vector2i(13, 20), Vector2i(13, 9), Vector2i(5, 8), Vector2i(8, 12), Vector2i(13, 4), Vector2i(11, 1), Vector2i(24, 9), Vector2i(20, 12), Vector2i(2, 16)])
 	var kit := player.loadout
 	if saved.is_empty():
 		saved = {"pistol": kit.has_pistol, "rounds": kit.rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
@@ -245,7 +248,15 @@ func spawn_creature(cell: Vector2i, route: Array[Vector2i], variant: int, facing
 	creatures.append(creature)
 
 
+var reload_press := -1.0
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.physical_keycode==KEY_R and not event.pressed:
+		if reload_press>=0 and mode=="play" and not player.pocket.raised:
+			player.loadout.reload()
+		reload_press=-1.
+		player.loadout.hold_mag=false
+		return
 	if brightness.handle(event, station):
 		return
 	if mode == "scene":
@@ -315,7 +326,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				interaction_requested = true
 		KEY_R:
 			if player.loadout.selected == Player.Loadout.PISTOL and not player.pocket.raised:
-				player.loadout.reload()
+				if player.loadout.reload_time<=0: reload_press=0.
 			else:
 				recharge()
 		KEY_B:
@@ -442,6 +453,14 @@ func prompt() -> String:
 	return ""
 
 func _physics_process(delta: float) -> void:
+	if mode!="play" or player.pocket.raised or player.loadout.selected!=Player.Loadout.PISTOL or not Input.is_physical_key_pressed(KEY_R):
+		player.loadout.hold_mag=false
+		if mode!="play" or player.pocket.raised or player.loadout.selected!=Player.Loadout.PISTOL: reload_press=-1.
+	if reload_press>=0:
+		reload_press+=delta
+		if reload_press>=.34:
+			reload_press=-1.
+			player.loadout.check_mag()
 	if mode == "scene":
 		cutscene.advance(delta)
 		return
@@ -489,6 +508,10 @@ func _physics_process(delta: float) -> void:
 	if station.stage == 3 and station.finished(player):
 		get_tree().root.remove_meta("checkpoint")
 		set_mode("won")
+		if DisplayServer.get_name() != "headless" and OS.has_feature("editor") and FileAccess.file_exists("res://PlatformSix/project.godot"):
+			story.finish("02:18\n\nA phone rings beyond the yard.")
+			get_tree().create_timer(2.0).timeout.connect(continue_to_dispatch)
+			return
 		story.finish(story.ENDING)
 		get_tree().create_timer(4.2).timeout.connect(func() -> void:
 			if mode == "won":
@@ -795,3 +818,16 @@ func set_mode(value: String) -> void:
 		if mode in ["dead", "won"]:
 			creature.voice.stop()
 			creature.stop_presence()
+
+func continue_to_dispatch() -> void:
+	if mode != "won": return
+	var path := ProjectSettings.globalize_path("res://PlatformSix")
+	if not FileAccess.file_exists(path.path_join(".godot/uid_cache.bin")):
+		if OS.execute(OS.get_executable_path(),["--headless","--path",path,"--import"])!=0:
+			story.finish(story.ENDING)
+			return
+	var args := ["--path",path]
+	if OS.create_process(OS.get_executable_path(),args)>0:
+		get_tree().quit()
+	else:
+		story.finish(story.ENDING)

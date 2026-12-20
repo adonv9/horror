@@ -56,7 +56,19 @@ func run():
 	for i in 60:await physics_frame
 	l.rounds=2
 	l.reserve=1
-	l.reload()
+	var hold=InputEventKey.new()
+	hold.physical_keycode=KEY_R
+	hold.keycode=KEY_R
+	hold.pressed=true
+	Input.parse_input_event(hold)
+	for i in 85:await physics_frame
+	ok("hold R inspects",l.inspecting_mag and l.hold_mag and is_equal_approx(l.pistol.elapsed,.77))
+	hold=hold.duplicate()
+	hold.pressed=false
+	Input.parse_input_event(hold)
+	for i in 145:await physics_frame
+	ok("inspection preserves ammo",not l.inspecting_mag and l.rounds==2 and l.reserve==1)
+	await key(KEY_R)
 	for i in 145:await physics_frame
 	ok("partial refill",l.rounds==3 and l.reserve==0)
 	ok("shot",l.attack()==3 and l.rounds==2 and l.pistol.fx.flame.visible and l.pistol.sources[10].playing)

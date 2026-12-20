@@ -6,6 +6,12 @@ Working on it with Claude or Codex? Both read [AGENTS.md](AGENTS.md) first.
 
 **Last Service** is a short first-person 3D survival horror prototype for desktop. Its original station and story use [artist-made creature models, textures, and recorded sound](CREDITS.md). Contains sudden sounds, flickering lights and camera shake.
 
+## Larch Square integration
+
+The station leads directly onto the south end of Larch Street. Follow the marked road to the police station or visit the grocery and tram stop. In development builds, use F1 or F10 to jump to Street or change the lighting.
+
+The desktop editor build opens Platform Six after the yard chase. Its first run imports the nested project, which may take a minute. To prepare it ahead of time, run `godot --headless --path PlatformSix --import` from the repository root. The preview ends at the lift grille. Standalone exports currently end after the chase.
+
 ## Play
 
 1. Install the standard [Godot 4 editor](https://godotengine.org/download/). Tested with Godot 4.8.
@@ -29,14 +35,14 @@ With Godot available on the command line, run `godot --path .` from the project 
 | G | Reload the pistol |
 | Tab or I | Raise or lower your inventory |
 | F | Toggle the phone flashlight |
-| R | Reload the pistol when equipped, otherwise fit a spare battery |
+| R | Tap to reload or hold to inspect the pistol magazine. With the torch equipped, fit a spare battery. |
 | B | Fit a spare battery |
 | H | Use a medkit |
 | Tab then left click | Use an item in the inventory, such as a spare battery or a medkit |
 | Space or Enter | Skip the opening text, then skip waking up |
 | - and + | Darker or brighter picture |
 | Esc | Pause, adjust master volume or resume |
-| F1 | Test menu: jump to places, spawn monsters, fly (not in released builds) |
+| F1 or F10 | Test menu: jump to places, spawn monsters, fly (not in released builds) |
 | Enter | Resume after pausing, or restart after the run ends |
 
 You start with a knife. Find the pistol in the equipment locker on the way to the platform, with ammunition nearby. Each ammo box adds six spare rounds.

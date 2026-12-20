@@ -31,6 +31,8 @@ var rounds := 0
 var reserve := 0
 var cooldown := 0.0
 var reload_time := 0.0
+var inspecting_mag := false
+var hold_mag := false
 var knife: Node3D
 var pistol := preload("res://pistol_gallery.gd").new()
 var held_phone: Node3D
@@ -240,7 +242,18 @@ func reload() -> void:
 	reload_time = duration
 
 
+func check_mag() -> void:
+	if selected != PISTOL or swapping or not has_pistol or reload_time > 0: return
+	inspecting_mag=true
+	hold_mag=true
+	pistol.play_clip(1)
+	duration=pistol.length
+	reload_time=duration
+
+
 func cancel_reload() -> void:
+	inspecting_mag=false
+	hold_mag=false
 	if reload_time>0:
 		for i in 4: pistol.sources[i].stop()
 		pistol.play_clip(2)
@@ -255,7 +268,7 @@ func advance(delta: float) -> void:
 	pistol.sights = smoothstep(0.,1.,aim)
 	if reload_time<=0:
 		pistol.locomotion(pace>.22)
-	pistol.tick(delta)
+	pistol.tick(minf(delta,maxf(0.,.77-pistol.elapsed)) if hold_mag else delta)
 	if reload_time<=0:
 		return
 	reload_time = maxf(0.,duration-pistol.elapsed)
@@ -263,6 +276,9 @@ func advance(delta: float) -> void:
 	pulse = Vector2(.002,.006)*exp(-17*j)*sin(j*68) if shake_enabled else Vector2.ZERO
 	if reload_time<=0:
 		pulse = Vector2.ZERO
+		if inspecting_mag:
+			inspecting_mag=false
+			return
 		var loaded := mini(MAGAZINE_SIZE-rounds,reserve)
 		reserve -= loaded
 		rounds += loaded

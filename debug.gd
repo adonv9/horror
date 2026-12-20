@@ -10,6 +10,7 @@ static var waiting := ""
 
 var game: Node3D
 var back := ColorRect.new()
+var lighting: Array[HSlider] = []
 var readout := Label.new()
 var before := "play"
 var quiet: Array = []
@@ -65,6 +66,19 @@ func _ready() -> void:
 		var b := button(lists[2],"Knife "+str(i+1)+"  "+Gear.THRUSTS[i],face)
 		b.pressed.connect(try_knife.bind(i))
 		knife_buttons.append(b)
+	for field in [["Brightness",0.,8.,1.],["Street fog",0.,.05,.001],["Street lamps",0.,2.,.05]]:
+		var column:VBoxContainer=lists[lighting.size()]
+		var label:=Label.new()
+		label.text=field[0]
+		label.add_theme_font_override("font",face)
+		column.add_child(label)
+		var slider:=HSlider.new()
+		slider.min_value=field[1]
+		slider.max_value=field[2]
+		slider.step=field[3]
+		slider.value_changed.connect(adjust_light.bind(lighting.size()))
+		column.add_child(slider)
+		lighting.append(slider)
 	game.player.camera.add_child(gallery)
 	gallery_button = button(lists[1], "Imported clips  >", face)
 	gallery_button.pressed.connect(browse)
@@ -114,7 +128,7 @@ func _ready() -> void:
 	button(lab.get_child(2),"<  Admin",face).pressed.connect(show_lab.bind(false))
 	lab.hide()
 	var note := Label.new()
-	note.text = "F1 closes"
+	note.text = "F1 / F10 closes"
 	note.add_theme_font_override("font", face)
 	note.position = Vector2(40, 400)
 	back.add_child(note)
@@ -156,11 +170,11 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if gallery.which >= 0:
-		if event.physical_keycode in [KEY_F1,KEY_ESCAPE]:
+		if event.physical_keycode in [KEY_F1,KEY_F10,KEY_ESCAPE]:
 			browse()
 		get_viewport().set_input_as_handled()
 		return
-	if event.physical_keycode == KEY_F1 or (back.visible and event.physical_keycode == KEY_ESCAPE):
+	if event.physical_keycode in [KEY_F1,KEY_F10] or (back.visible and event.physical_keycode == KEY_ESCAPE):
 		if back.visible:
 			close()
 		else:
@@ -246,7 +260,24 @@ func try_knife(index: int) -> void:
 	close()
 
 
+func adjust_light(value:float, index:int) -> void:
+	if index==0:
+		game.brightness.level=int(value)
+		game.brightness.apply(game.station)
+	elif game.station.stage==3:
+		if index==1:
+			for world:WorldEnvironment in game.station.find_children("*","WorldEnvironment",true,false):
+				world.environment.fog_density=value
+		else:
+			game.station.set_street_lights(value)
+
 func open() -> void:
+	lighting[0].set_value_no_signal(game.brightness.level)
+	for idx in [1,2]: lighting[idx].editable=game.station.stage==3
+	if game.station.stage==3:
+		for world:WorldEnvironment in game.station.find_children("*","WorldEnvironment",true,false):
+			lighting[1].set_value_no_signal(world.environment.fog_density)
+		lighting[2].set_value_no_signal(game.station.street_light_level)
 	lab_button.visible = game.station.stage == 2 and game.mode == "play"
 	gallery_button.visible = lab_button.visible
 	for i in knife_buttons.size():

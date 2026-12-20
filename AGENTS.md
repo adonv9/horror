@@ -60,6 +60,9 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
+- Preserve the Stage 2 Larch Street map in town.gd. The station exit is (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
+- Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect with the new pistol rig.
+- The yard chase continues into the nested PlatformSix project in desktop source runs. Test it separately with --path PlatformSix -s t_route.gd. The exported build still needs a packaged transition.
 - The service knife and inventory use service_knife.scn. The left torch is held high. Equip slot 3 to replace a battery. At zero charge the beam goes dark.
 - Right palm fitted around the lower Cransh grip. Bare hands use smooth shading without glove textures. ADS sits 5% below center. t_mag.gd checks alignment of sights and shot ray.
 - Cransh previews guide both magazines from below with the support hand. Run t_insertion.gd and t_sleeves.gd. Shared arm skin uses a light warm tint.

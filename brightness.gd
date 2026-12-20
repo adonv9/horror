@@ -4,7 +4,7 @@ extends Label
 # choice is kept for next time.
 const FILE := "user://settings.cfg"
 const TOP := 8
-const USUAL := 4
+const USUAL := 0
 
 var level := USUAL
 var shown := 0.0
