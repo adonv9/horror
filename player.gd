@@ -80,12 +80,7 @@ func store_medkit() -> bool:
 	return true
 
 
-func torch_equipped() -> bool:
-	return loadout.selected == Loadout.PHONE and not loadout.swapping
-
-
 func replace_battery() -> void:
-	if not torch_equipped(): return
 	if spares > 0 and battery < FULL_CHARGE - 0.5:
 		spares -= 1
 		battery = FULL_CHARGE
@@ -159,6 +154,7 @@ func _physics_process(delta: float) -> void:
 
 
 func update_light(delta: float) -> void:
+	torch.basis = Basis.looking_at(Vector3(0,0,-4)-torch.position)
 	var remaining := clampf(battery/FULL_CHARGE,0,1)
 	torch.visible = torch_on and remaining > 0.
 	if not torch.visible or remaining >= .10:

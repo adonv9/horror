@@ -28,8 +28,6 @@ func _ready() -> void:
 	fire.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	fire.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fire.cull_mode = BaseMaterial3D.CULL_DISABLED
-	fire.use_fov_override = true
-	fire.fov_override = 77.
 	fire.use_z_clip_scale = true
 	fire.z_clip_scale = .35
 	var tex := GradientTexture2D.new()
@@ -64,8 +62,6 @@ func _ready() -> void:
 	var brass := StandardMaterial3D.new()
 	brass.albedo_color = Color("#ab8645")
 	brass.metallic = .48
-	brass.use_fov_override = true
-	brass.fov_override = 77.
 	var tube := CylinderMesh.new()
 	tube.top_radius = .0045
 	tube.bottom_radius = .0048
@@ -90,12 +86,12 @@ func update_effect(frame: Transform3D, delta: float) -> void:
 	smoke.visible = age<.46
 	shell.visible = age<.57
 	if flame.visible:
-		flame.position = frame*Vector3(0,.033,.122)
+		flame.position = frame*Vector3(0,.082,.258)
 		light.light_energy = 2.8*(1.-age/.06)
 	if smoke.visible:
-		smoke.position = start*Vector3(0,.033,.135)+Vector3(-.03,.22,-.13)*age
+		smoke.position = start*Vector3(0,.082,.27)+Vector3(-.03,.22,-.13)*age
 		smoke.scale = Vector3.ONE*(.45+age*2.7)
 		smoke.transparency = age/.46
 	if shell.visible:
-		shell.position = start*Vector3(-.016,.031,-.018)+drift*age+Vector3.DOWN*4.9*age*age
+		shell.position = start*Vector3(-.016,.08,.075)+drift*age+Vector3.DOWN*4.9*age*age
 		shell.rotation = Vector3(18,9,24)*age

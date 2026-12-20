@@ -313,7 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if mode != "play":
 		return
-	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2,KEY_3]:
+	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2]:
 		toggle_pocket()
 	match event.physical_keycode:
 		KEY_F:
@@ -327,8 +327,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			if player.loadout.selected == Player.Loadout.PISTOL and not player.pocket.raised:
 				if player.loadout.reload_time<=0: reload_press=0.
-			else:
-				recharge()
 		KEY_B:
 			recharge()
 		KEY_H:
@@ -337,8 +335,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.loadout.select(Player.Loadout.KNIFE)
 		KEY_2:
 			player.loadout.select(Player.Loadout.PISTOL)
-		KEY_3:
-			player.loadout.select(Player.Loadout.PHONE)
 		KEY_G:
 			player.loadout.reload()
 
@@ -358,7 +354,7 @@ func use_item() -> void:
 	if player.pocket.inspecting:
 		player.pocket.inspect(false)
 		return
-	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL, "torch": Player.Loadout.PHONE}
+	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL}
 	var id := player.pocket.hovered
 	if slots.has(id):
 		player.loadout.select(slots[id])
@@ -400,12 +396,11 @@ func recharge() -> void:
 	if not can_charge():
 		return
 	player.replace_battery()
-	player.torch_on = true
 	pickup_sound.stream = preload("res://assets/real/sound/battery-in.wav")
 	pickup_sound.play()
 
 func can_charge() -> bool:
-	return player.torch_equipped() and player.battery < Player.FULL_CHARGE-.5 and player.spares > 0
+	return player.battery < Player.FULL_CHARGE-.5 and player.spares > 0
 
 func prompt() -> String:
 	if player.pocket.raised:
@@ -445,9 +440,8 @@ func prompt() -> String:
 		return "Dressing wound"
 	if health <= 2 and can_heal():
 		return "[H]  Use medkit"
-	if can_charge(): return "[R]  Fit spare battery"
-	if player.spares > 0 and player.battery < Player.FULL_CHARGE*.15 and not player.loadout.swapping:
-		return "[3]  Equip flashlight to replace battery"
+	if can_charge() and player.battery < Player.FULL_CHARGE*.15:
+		return "[B]  Fit spare battery"
 	if player.torch_on and player.battery <= 0:
 		return "Battery dead"
 	return ""
@@ -589,11 +583,10 @@ func update_score(pursued: bool, finale: bool, delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	var charge := player.battery / Player.FULL_CHARGE
-	player.pocket.torch_equipped = player.torch_equipped()
 	player.pocket.sync(charge, player.spares, has_card, player.torch.visible)
 	player.pocket.sync_medkits(player.medkits, health < FULL_HEALTH)
 	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.rounds, player.loadout.reserve)
-	player.loadout.update_phone(charge, player.torch.visible)
+	player.loadout.update_fill(player.torch.visible)
 
 
 func interact() -> bool:
@@ -796,12 +789,12 @@ func set_mode(value: String) -> void:
 	if mode in ["dead","won","transition"]:
 		underscore.stop()
 		chase.stop()
-	for tween in [player.loadout.motion,player.loadout.blade_motion]:
-		if tween and tween.is_valid():
-			if player.enabled:
-				tween.play()
-			else:
-				tween.pause()
+	var tween := player.loadout.motion
+	if tween and tween.is_valid():
+		if player.enabled:
+			tween.play()
+		else:
+			tween.pause()
 	interaction_requested = false
 	attack_requested = false
 	if player.enabled and not ambience.playing:

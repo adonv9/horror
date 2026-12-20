@@ -1,34 +1,28 @@
 extends SceneTree
-# Check the moving pistol frame rather than a fixed screen position.
+# Talon carries the magazine as a rigid child of the gun, in centimetres.
 func _initialize() -> void:
 	var lab := preload("res://pistol_gallery.gd").new()
 	root.add_child(lab)
-	var gear := Node3D.new()
-	root.add_child(gear)
 	await process_frame
 	var failures := 0
 	var samples := 0
-	for clip in 2:
+	for clip in 3:
 		for pose in 4:
 			lab.pose = pose
-			lab.start(clip,gear)
-			var last := .17
-			for i in 145:
+			if clip == 2: lab.inspect()
+			else: lab.play_clip(clip)
+			var seated := lab.magazine.transform
+			var last := INF
+			for i in range(1,ceili(lab.length*120)+1):
 				lab.tick(1./120.)
 				var t := lab.elapsed
-				if t<.895 or t>1.099: continue
-				var s := lab.source
-				var relative := s.get_bone_global_pose(lab.body_id).affine_inverse()*s.get_bone_global_pose(lab.mag_id)
-				var offset := lab.seated.origin-relative.origin
-				var depth := offset.dot(lab.axis)
-				if (offset-depth*lab.axis).length()>.0001 or depth>last+.0001 or depth<-.0001:
-					failures+=1
-				if t<.90 and depth<.16 or t>=1.055 and depth>.0001:
-					failures+=1
-				if relative.basis.y.distance_to(lab.seated.basis.y)>.0001:
-					failures+=1
+				var offset := lab.magazine.position-seated.origin
+				var depth := offset.length()
+				if absf(t-1.02)<.004 and depth<8.: failures+=1
+				if t<1.02: continue
+				if depth>last+.03 or absf(offset.x)>.6: failures+=1
+				if t>=1.31 and (depth>.01 or lab.magazine.basis.y.distance_to(seated.basis.y)>.001): failures+=1
 				last=depth
 				samples+=1
-			lab.finish()
-	print("Aligned insertion samples ",samples," failures ",failures)
+	print("Talon insertion samples ",samples," failures ",failures)
 	quit(int(failures>0 or samples==0))

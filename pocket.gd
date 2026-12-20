@@ -26,7 +26,6 @@ var inspecting := false
 var rounds := 0
 var reserve := 0
 var charge_level := 1.0
-var torch_equipped := false
 var animation: Tween
 var glow := OmniLight3D.new()
 
@@ -47,9 +46,14 @@ func _ready() -> void:
 	for y in [-.080, .048]:
 		part(self, Vector3(-.232, y, .008), Vector3(.078, .014, .026), webbing)
 
-	var blade := (preload("res://assets/real/service_knife.scn") as PackedScene).instantiate() as Node3D
-	blade.scale = Vector3.ONE * .69
-	blade.position.y = -.061
+	var rig := preload("res://knife_fps.scn").instantiate()
+	var blade := MeshInstance3D.new()
+	blade.mesh = rig.get_node("R_wrist_Goal/knife").mesh
+	rig.free()
+	blade.rotation = Vector3(PI*.5,0,0)
+	blade.rotate_y(PI*.5)
+	blade.scale = Vector3.ONE * .006
+	blade.position.y = -.059
 	knife.add_child(blade)
 	add_item("knife", knife, Vector3(-.152, 0, .006), Vector3(.026, .125, .02))
 	part(self, Vector3(-.152, -.060, .004), Vector3(.048, .014, .034), webbing)
@@ -183,7 +187,7 @@ func caption() -> String:
 		return "[LMB]  Put back"
 	match hovered:
 		"torch":
-			return "[LMB]  Hold torch      %d%% charge" % ceili(charge_level * 100)
+			return "[F]  Toggle light      %d%% charge" % ceili(charge_level * 100)
 		"knife":
 			return "[LMB]  Hold knife"
 		"pistol":
@@ -194,7 +198,7 @@ func caption() -> String:
 			return "[LMB]  Look at pass"
 		"battery":
 			if charge_level >= .998: return "Spare battery      torch is full"
-			return "[LMB]  Fit battery" if torch_equipped else "Equip the flashlight first"
+			return "[LMB]  Fit battery"
 		"medkit":
 			return "[LMB]  Use medkit" if hurt else "Medkit      you are not hurt"
 	return "[Tab]  Close"

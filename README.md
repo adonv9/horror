@@ -31,11 +31,10 @@ With Godot available on the command line, run `godot --path .` from the project 
 | Mouse wheel | Cycle owned items in either direction and lower the inventory |
 | 1 | Equip the knife |
 | 2 | Equip the pistol after finding it |
-| 3 | Hold the phone and check its charge |
 | G | Reload the pistol |
 | Tab or I | Raise or lower your inventory |
-| F | Toggle the phone flashlight |
-| R | Tap to reload or hold to inspect the pistol magazine. With the torch equipped, fit a spare battery. |
+| F | Toggle the flashlight without changing weapons |
+| R | Tap to reload or hold to inspect the pistol magazine. |
 | B | Fit a spare battery |
 | H | Use a medkit |
 | Tab then left click | Use an item in the inventory, such as a spare battery or a medkit |
@@ -47,7 +46,7 @@ With Godot available on the command line, run `godot --path .` from the project 
 
 You start with a knife. Find the pistol in the equipment locker on the way to the platform, with ammunition nearby. Each ammo box adds six spare rounds.
 
-A full battery lasts about 65 seconds with the flashlight on. Look for battery packs on stands throughout the station. Pick up a pack with **E** and carry up to three. The phone's four lights indicate its remaining charge. Medkits are green tins on stands. Carry up to two. Each restores three of your five health marks after about a second. There are three in the station and three around Larch Street. For asset information, see [Credits](CREDITS.md).
+A full battery lasts about 130 seconds with the flashlight on. Look for battery packs on stands throughout the station. Pick up a pack with **E** and carry up to three. The four lights in the inventory indicate its remaining charge. Medkits are green tins on stands. Carry up to two. Each restores three of your five health marks after about a second. There are three in the station and three around Larch Street. For asset information, see [Credits](CREDITS.md).
 
 ## Horror update
 
@@ -65,7 +64,7 @@ The walker uses short bursts of speed. Monsters can now strike every 1.32 second
 
 ## Basement update
 
-The flashlight fades throughout its charge and sputters below 10%. Watch the four bars on the phone and the spare packs in the inventory. Only available interactions produce HUD text. The opening dialogue is audio only.
+The flashlight fades throughout its charge and sputters below 10%. Watch the four charge indicators and the spare packs in the inventory. Only available interactions produce HUD text. The opening dialogue is audio only.
 
 Three short title cards play once per launch. Two notes, one above the bench in the first room and one beside the maintenance desk, explain what happened. E reads a note and pauses the game. All story text is in `story.gd`.
 

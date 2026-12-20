@@ -21,7 +21,7 @@ func run():
 	g.set_physics_process(false); g.player.set_physics_process(false); g.player.position=g.station.at(Vector2i(4,15)); g.player.rotation.y=-1.2; g.player.torch.show(); var l=g.player.loadout
 	l.ambient_fill.light_energy=.34; await walk(.6,0,0); await shot(); l.slash(); await walk(.12,0,0); await shot(); l.collect_pistol(); l.reserve=12; await walk(.7,0,0); await shot()
 	l.attack(); await walk(.05,0,0); await shot(); await walk(.6,0,0); await walk(.35,3.78,1.6); await shot(); await walk(.6,6.3,0); await shot()
-	await walk(.6,0,0); l.reload(); await walk(.42,0,0); await shot(); await walk(.34,0,0); await shot(); await walk(.9,0,0); l.select(3); await walk(.7,0,0); await shot()
+	await walk(.6,0,0); l.reload(); await walk(.42,0,0); await shot(); await walk(.34,0,0); await shot(); await walk(.9,0,0); g.player.torch_on=false; g.player.update_light(0.); await walk(.7,0,0); await shot()
 	sheet.save_png("res://hands.png")
 	DirAccess.make_dir_recursive_absolute("res://reel"); l.select(2); await walk(.7,0,0); l.rounds=6; l.reserve=12; reel=true
 	await walk(.8,0,0); await walk(1.3,3.78,.5); await walk(.5,3.78,-1.8); await walk(.4,0,0); l.attack(); await walk(.38,0,0); l.attack(); await walk(.38,0,0); l.attack(); await walk(.6,0,0); l.reload(); await walk(1.5,0,0); await walk(1.0,6.3,.3); await walk(.4,0,0)

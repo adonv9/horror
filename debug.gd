@@ -15,8 +15,8 @@ var readout := Label.new()
 var before := "play"
 var quiet: Array = []
 const Gear := preload("res://loadout.gd")
-const Cransh := preload("res://pistol_gallery.gd")
-var gallery := Cransh.new()
+const Talon := preload("res://pistol_gallery.gd")
+var gallery := Talon.new()
 var menu := HBoxContainer.new()
 var gallery_button: Button
 var playlist: Array[int] = []
@@ -103,7 +103,7 @@ func _ready() -> void:
 		b.pressed.connect(pick_hold.bind(i))
 		pose_buttons.append(b)
 	mark_hold()
-	button(menu.get_child(0), "Play Cransh",face).pressed.connect(play_cransh)
+	button(menu.get_child(0), "Play Talon",face).pressed.connect(play_talon)
 	button(menu.get_child(0), "<  Back",face).pressed.connect(show_lab.bind(false))
 	lab_button = button(lists[0], "Pistol tests  >", face)
 	lab_button.pressed.connect(show_lab.bind(true))
@@ -184,7 +184,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func play_cransh() -> void:
+func play_talon() -> void:
 	playlist.assign([3,4,0,1])
 	watch(2)
 
@@ -223,7 +223,7 @@ func show_lab(active: bool) -> void:
 	back.get_child(0).visible = not active
 	lab.visible = active
 	for i in choices.size():
-		choices[i].set_pressed_no_signal(i == Gear.style or i == Cransh.sound_set+3 or (i == 6 and Gear.shake_enabled))
+		choices[i].set_pressed_no_signal(i == Gear.style or i == Talon.sound_set+3 or (i == 6 and Gear.shake_enabled))
 		choices[i].modulate = Color("#82e9c2") if choices[i].button_pressed else Color.WHITE
 
 
@@ -231,10 +231,10 @@ func choose(i: int) -> void:
 	if i < 3:
 		Gear.style = i
 	elif i < 6:
-		Cransh.sound_set = i-3
+		Talon.sound_set = i-3
 		if not gallery.actor: gallery.build()
 		gallery.actor.hide()
-		gallery.cue(8+Cransh.sound_set)
+		gallery.cue(8+Talon.sound_set)
 	else:
 		Gear.shake_enabled = not Gear.shake_enabled
 	show_lab(true)
