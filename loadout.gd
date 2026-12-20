@@ -47,12 +47,11 @@ var audio := AudioStreamPlayer.new()
 var ambient_fill := OmniLight3D.new()
 var edge_light := OmniLight3D.new()
 var motion: Tween
-static var thrust_style := 0
-const THRUSTS := ["Thrust","Slash","Backhand"]
-# DJMaesen FBX at 30 fps. Attack ranges 104–125, 41–61 and 61–81.
-const HIT_FRAMES := [5,6,6]
+# Original FBX frames 41-61, 61-81 and 104-125, in source order.
+const ATTACKS := ["Slash", "Backhand", "Thrust"]
+const HIT_FRAMES := [6, 6, 5]
+var next_attack := 0
 var contact_time := 0.
-
 
 
 func _ready() -> void:
@@ -208,8 +207,6 @@ func attack() -> int:
 		return 0
 	if selected == KNIFE:
 		slash()
-		cooldown = blade_player.current_animation_length
-		contact_time = HIT_FRAMES[thrust_style]/30.
 		return 1
 
 	cooldown = 0.31
@@ -276,7 +273,14 @@ func play_sound(stream: AudioStream, volume: float, pitch: float) -> void:
 
 # Play the imported clips directly with no procedural wrist or root motion.
 func slash() -> void:
+	play_knife(ATTACKS[next_attack])
+	cooldown = blade_player.current_animation_length
+	contact_time = HIT_FRAMES[next_attack] / 30.
+	next_attack = (next_attack + 1) % ATTACKS.size()
+
+
+func play_knife(clip: String) -> void:
 	blade_player.clear_queue()
-	blade_player.play(THRUSTS[thrust_style])
+	blade_player.play(clip)
 	blade_player.advance(0.)
 	blade_player.queue("Idle")

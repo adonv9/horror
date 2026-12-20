@@ -49,6 +49,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.add_child(torch)
 	camera.add_child(pocket)
+	loadout.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.add_child(loadout)
 	hurt_audio.volume_db = -8.
 	add_child(hurt_audio)
@@ -101,6 +102,8 @@ func look(relative: Vector2) -> void:
 func _process(delta: float) -> void:
 	if not enabled:
 		return
+	# Sample both weapons once per rendered frame, independent of physics.
+	loadout.advance(delta)
 	loadout.carry(delta, self, camera)
 	var wide := 82.0 if sprinting else 77.0
 	camera.fov = lerpf(camera.fov,lerpf(wide,54.,smoothstep(0.,1.,loadout.aim)),1.-exp(-26.*delta))
@@ -109,7 +112,6 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not enabled:
 		return
-	loadout.advance(delta)
 	loadout.visible = not pocket.raised
 	var movement := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),

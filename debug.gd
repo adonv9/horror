@@ -26,7 +26,7 @@ var lab_button: Button
 var choices: Array[Button] = []
 var review := false
 var knife_review := false
-var knife_buttons: Array[Button] = []
+var knife_button: Button
 
 
 func _ready() -> void:
@@ -62,10 +62,8 @@ func _ready() -> void:
 	button(lists[1], "Turn on the power", face).pressed.connect(power)
 	for i in MONSTERS.size():
 		button(lists[2], MONSTERS[i], face).pressed.connect(spawn.bind(i))
-	for i in Gear.THRUSTS.size():
-		var b := button(lists[2],"Knife "+str(i+1)+"  "+Gear.THRUSTS[i],face)
-		b.pressed.connect(try_knife.bind(i))
-		knife_buttons.append(b)
+	knife_button = button(lists[2],"Knife sequence",face)
+	knife_button.pressed.connect(try_knife)
 	for field in [["Brightness",0.,8.,1.],["Street fog",0.,.05,.001],["Street lamps",0.,2.,.05]]:
 		var column:VBoxContainer=lists[lighting.size()]
 		var label:=Label.new()
@@ -250,8 +248,7 @@ func preview() -> void:
 	close()
 
 
-func try_knife(index: int) -> void:
-	Gear.thrust_style = index
+func try_knife() -> void:
 	var kit = game.player.loadout
 	kit.cancel_reload()
 	kit.select(Gear.KNIFE)
@@ -280,9 +277,7 @@ func open() -> void:
 		lighting[2].set_value_no_signal(game.station.street_light_level)
 	lab_button.visible = game.station.stage == 2 and game.mode == "play"
 	gallery_button.visible = lab_button.visible
-	for i in knife_buttons.size():
-		knife_buttons[i].visible = lab_button.visible
-		knife_buttons[i].modulate = Color("#82e9c2") if i==Gear.thrust_style else Color.WHITE
+	knife_button.visible = lab_button.visible
 	show_lab(lab_button.visible and lab.visible)
 	before = game.mode
 	back.show()
@@ -412,7 +407,7 @@ func _process(_delta: float) -> void:
 	if knife_review and game.mode == "play" and not game.player.loadout.swapping:
 		knife_review = false
 		if game.player.loadout.selected == Gear.KNIFE:
-			game.player.loadout.slash()
+			game.player.loadout.play_knife("Original")
 	if review and game.mode == "play" and not game.player.loadout.swapping:
 		review = false
 		game.player.loadout.reload()

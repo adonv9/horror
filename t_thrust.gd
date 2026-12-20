@@ -26,20 +26,27 @@ func run():
 	ok("Talon inventory",current_scene.player.pocket.pistol.get_child(0).name=="Talon")
 	await press("Animation Room")
 	var kit=current_scene.player.loadout
-	for i in kit.THRUSTS.size():
-		await press("Knife "+str(i+1)+"  "+kit.THRUSTS[i])
-		for j in 21: await physics_frame
-		ok("equipped "+str(i),kit.selected==kit.KNIFE and kit.thrust_style==i and kit.blade_player.current_animation==kit.THRUSTS[i])
-		for j in 50: await physics_frame
-		ok("attack",kit.attack()==1)
+	await press("Knife sequence")
+	for j in 24: await physics_frame
+	ok("preview",kit.selected==kit.KNIFE and kit.blade_player.current_animation=="Original")
+	for j in 295: await physics_frame
+	ok("preview returned",kit.blade_player.current_animation=="Idle")
+	var expected=["Slash","Backhand","Thrust","Slash"]
+	for index in expected.size():
+		current_scene.attack()
 		var pose=kit.knife.transform
-		var frames=[21,20,20][i]
+		var frames=21 if index==2 else 20
+		ok(expected[index],kit.blade_player.current_animation==expected[index])
+		var clip=kit.blade_player.get_animation(expected[index])
+		ok("60 Hz sampling",clip.track_get_key_count(0)==frames*2+1 and is_equal_approx(clip.step,1./60.))
 		ok("source duration",is_equal_approx(kit.cooldown,frames/30.))
-		ok("source clip",kit.blade_player.current_animation==kit.THRUSTS[i])
+		ok("contact",is_equal_approx(current_scene.knife_delay,(5. if index==2 else 6.)/30.))
+		ok("busy click ignored",kit.attack()==0)
 		for j in frames*2-1:
 			await physics_frame
 			if not kit.knife.transform.is_equal_approx(pose) or not kit.blade.global_transform.is_finite(): bad+=1
-		ok("original speed",absf(kit.blade_player.current_animation_position-(frames*2-1)/60.)<.018)
+			if absf(kit.blade_player.current_animation_position-(j+1)/60.)>.018: bad+=1
+		ok("hit consumed",current_scene.knife_delay<=0.)
 		for j in 5: await physics_frame
 		ok("returned",kit.blade_player.current_animation=="Idle")
 	print("FAILED ",bad)

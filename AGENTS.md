@@ -19,7 +19,7 @@ First-person horror game. Godot 4.8, GDScript only, Forward+ renderer. No build 
 - Nothing may pass through or float off anything else: bodies, props, signs, pipes, walls. Check after every placement.
 - No "butter" (smooth, plastic) graphics. Dirty, low-poly, grimy, wet. The mood to aim for is Cry of Fear. Never use files from that game.
 - Do not replace or redesign the monsters. The tall one is invulnerable.
-- No street lights; lamps only on walls. Tall city buildings. An open street with a shop you can walk into.
+- No street lights; lamps only on walls. Two-storey hillside houses around the square. An open street with a shop you can walk into.
 - Dark, but never too dark to see. No second basement: the first one opens onto the street.
 - What the basement belongs to stays a mystery.
 - The dead are seated, slumped, bloody and clawed. The ticket clerk lies face down on the counter.
@@ -60,15 +60,15 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
-- Preserve the Stage 2 Larch Street map in town.gd. The station exit is (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
-- Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect with the new pistol rig.
+- Stage 2 uses larch_hill.scn from Blender. Match the three approaches and 1.42 m plaza in town.gd when editing the mesh. The station exit is (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
+- Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect. Pistol audio uses CC0 dry fire and reloads, plus original brass drops.
 - The yard chase continues into the nested PlatformSix project in desktop source runs. Test it separately with --path PlatformSix -s t_route.gd. The exported build still needs a packaged transition.
 - F toggles the beam independently. B or a spare in the inventory fits a battery. Only knife and pistol are selectable. Run t_torch.gd. At zero charge the beam goes dark.
 - DJMaesen Talon pistol and original arms in talon.scn (CC BY 4.0). Full, Quick, Fire, Idle and Inspect are baked from the FBX. The check reverses the end of Quick. Pickup, inventory and F1 use Talon. Run t_mag.gd, t_clips.gd, t_insertion.gd and t_sleeves.gd.
 - In Animation Room, F1 > Pistol tests offers Auto, Full and Quick reloads with 3 shot mixes. t_mag.gd exercises previews and ammo.
 - F1 > Animation Room loads a neutral 16 x 22.4 m test space with gear. Jump again to clear creatures and refill.
 - Grip update. E handles world interactions. Tab or I opens inventory. Esc during gameplay opens pause_menu.gd with persisted master volume. The breaker adds a ground crawler. F1 flight lands on clear floor.
-- F1 Animation Room offers Thrust, Slash and Backhand. knife_fps.scn uses the original DJMaesen FBX frames 104-125, 41-61 and 61-81 at 30 fps. Both weapons share survivor_gloves.res. Test with t_thrust.gd.
+- Each accepted knife attack cycles Slash, Backhand, Thrust stored at 60 Hz with original source timing. Both weapons interpolate every render frame. F1 Knife sequence previews the full 146-frame FBX. Both weapons share survivor_gloves.res. Test with t_thrust.gd.
 - Larch Square update. Keep the police route and yard in sync with t_play.gd. Six street closures sit in front of return facades. Town window batches split the glass surface from its frame. Train and shop panes use Station.glazing. Game.strike checks the nearest reachable pane before dealing damage.
 - Train tunnels and service walks are scenery beyond the platform. Hall pillars are tiled and station lighting uses paired strips. The two steam valve assemblies in dressing.gd still trigger pipe joint warnings in t_ends and t_through.
 - Loading bay update. Undertow for exploration, Wire for release and the escape, Slow Dread on the rush. Metal Pulse and Fast Pursuit alternate randomly on walkers. Default steps B, walker A, doll B.

@@ -2,8 +2,15 @@ extends Node3D
 
 # Shared first-person player and F1 preview.
 static var sound_set := 0
-const SFX := ["eject","drop","seat","slide","case","empty","draw","holster","shot1","shot2","shot3"]
-const DB := [-10,-12,-8,-9,-17,-10,-15,-16,-7,-7,-8]
+const SFX := [
+	preload("res://reload_eject.res"), preload("res://reload_drop.res"),
+	preload("res://reload_seat.res"), preload("res://reload_slide.res"),
+	preload("res://brass_drop.res"), preload("res://dry_fire.res"),
+	preload("res://assets/cransh/sfx/draw.wav"), preload("res://assets/cransh/sfx/holster.wav"),
+	preload("res://assets/cransh/sfx/shot1.wav"), preload("res://assets/cransh/sfx/shot2.wav"),
+	preload("res://assets/cransh/sfx/shot3.wav")
+]
+const DB := [-10,-12,-8,-9,-23,-13,-15,-16,-7,-7,-8]
 const Effects := preload("res://pistol_fx.gd")
 var fx: Effects
 const AIM_DIP := .08
@@ -55,7 +62,7 @@ func build() -> void:
 	add_child(fx)
 	for sound in SFX:
 		var s := AudioStreamPlayer.new()
-		s.stream = load("res://assets/cransh/sfx/"+sound+".wav")
+		s.stream = sound
 		s.volume_db = DB[sources.size()]
 		s.max_polyphony = 5
 		add_child(s)
