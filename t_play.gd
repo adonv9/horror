@@ -49,7 +49,7 @@ func use(what,want):
 		if g.mode!="play": break
 		var foe=threat(); face(foe if foe!=null else what.global_position); await step(); await step()
 		if foe!=null: await click(); await wait(.35); continue
-		if g.hint.text and (want=="" or want in g.hint.text): await click(); await step(); print("USED ",want); return
+		if g.hint.text and (want=="" or want in g.hint.text): key(KEY_E,true); await step(); key(KEY_E,false); await step(); print("USED ",want); return
 	print("FAILED no prompt ",want," got '",g.hint.text,"' mode ",g.mode)
 func skip(next):
 	print("SCENE ",g.mode," shots ",g.cutscene.shots.size()); await wait(2); key(KEY_SPACE,true); await step(); key(KEY_SPACE,false)
@@ -69,7 +69,7 @@ func run():
 	var l=g.station.locations
 	await go(l.K,70); await use(g.station.markers.K,"pass")
 	await go(Vector2i(3,13),70); await use(g.station.pistol_pickup,"pistol"); key(KEY_1,true); await step(); key(KEY_1,false)
-	await go(l.B,90); await use(g.station.markers.B,"breaker"); print("TRAIN lit ",g.station.rooms.powered); await wait(3)
+	await go(l.B,90); await use(g.station.markers.B,"breaker"); assert(g.creatures[-1].variant==g.Stalker.CRAWLER); print("TRAIN lit ",g.station.rooms.powered); await wait(3)
 	await leave(); await skip("play"); var s=g.station; l=s.locations; print("crawler in street ",g.creatures.size())
 	await go(Vector2i(13,9),70); await go(Vector2i(13,5)); await go(Vector2i(13,5),5,Vector3(-.2,0,-1.5)); await use(s.notes.desk,"note"); await click(); await wait(2)
 	await go(l.O,40,Vector3(-.3,0,0)); await use(s.payphone,"") ; await wait(21); print("step ",s.step," girl out ",s.girl.out)

@@ -1317,11 +1317,11 @@ func prompt(game: Node) -> String:
 	if step == LEAVING:
 		return yard.prompt()
 	if step == RINGING and game.aiming_at(payphone):
-		return "[LMB]  Answer"
+		return "[E]  Answer"
 	if step == DARK and game.aiming_at(cell_key):
-		return "[LMB]  Take keys"
+		return "[E]  Take keys"
 	if step < LEAVING and game.aiming_at(door_handle()):
-		return "[LMB]  Unlock" if step == HUNTED else "Locked"
+		return "[E]  Unlock" if step == HUNTED else "Locked"
 	if step < DARK and game.aiming_at(gate_lock):
 		return "Locked"
 	return ""

@@ -10,9 +10,9 @@
 - **Concrete Wall 006** from Poly Haven, photographed by Charlotte Baglioni and processed by Dario Barresi. The 2K diffuse texture is used on the station walls. [Source](https://polyhaven.com/a/concrete_wall_006) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **Low Poly Female Girl** by byzmod3d. The ceiling zombies use the artist's rigged model with smaller proportions, a custom torn dress, bloodstained materials, and new ceiling-crawl, walk, and run animations. [Source](https://opengameart.org/content/low-poly-female-girl) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **Female High Pitched Scream SFX** by WuxiaScrub. Trimmed to a single scream for the ceiling zombies. [Source](https://opengameart.org/content/female-high-pitched-scream-sfx) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
-- **Knife** by yd. The authored knife mesh and texture were rescaled, weathered, and fitted to the first-person hand. [Source](https://opengameart.org/content/knife-0) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
-- **Low Poly FPS Arms Pack** by NetSriK. The first-person hand and held pistol meshes were posed, recolored, and converted to GLB. [Source](https://opengameart.org/content/low-poly-fps-arms-pack) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-- **3D Low Poly Pistol With Bullet Shell** by AlexanderZotov. The pistol pickup mesh was rescaled and converted to GLB. [Source](https://opengameart.org/content/3d-low-poly-pistol-with-bullet-shell) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Service knife** by 3DAssets.dev. Converted to Godot, rebuilt the blade with a beveled edge, recessed fuller and worn steel shader, reinforced the guard and added a continuous grip core. [Source](https://3dassets.dev/assets/tactical-shooter-hill-town-combat-knife-dd39d49b) � [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Original knife** by yd. The authored knife mesh and texture were rescaled, weathered, and fitted to the first-person hand. [Source](https://opengameart.org/content/knife-0) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- **Low Poly FPS Arms Pack** by NetSriK. Earlier first-person hand meshes were posed, recolored, and converted to GLB. [Source](https://opengameart.org/content/low-poly-fps-arms-pack) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **Punch SFX** by DavidW. The third impact was shortened and converted to Ogg Vorbis for successful knife hits. [Source](https://opengameart.org/content/punch-sfx) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **Grunts of Male Death and Pain** by thebardofblasphemy. Two short takes were trimmed and converted to Ogg Vorbis for player damage. [Source](https://opengameart.org/content/grunts-male-death-and-pain) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **Gunshots** by kurt and **Gun reload, lock or click sound** by pauliuw. Shortened and converted to Ogg Vorbis for the in-game pistol and equipment sounds. [Gunshots](https://opengameart.org/content/gunshots) · [Equipment sound](https://opengameart.org/content/gun-reload-lock-or-click-sound) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
@@ -25,7 +25,7 @@ The 14 WAV files were synthesized for this project from noise, filters, oscillat
 
 - [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) by rubberduck, CC0. Earlier ballast mixes used switch_01 and switch_02. The new build replaces those mixes. The shatter sound layers glass_03 with generated debris.
 - The two doll cries use pitch-shifted layers of the credited WuxiaScrub CC0 recording. No audio from Cry of Fear or YouTube is distributed.
-- The second hand is a mirrored adaptation of the credited NetSriK arm. The knife was shortened. Door, charge, swing and strike effects are synthesized. Original credits and license links above apply.
+- The second hand is a mirrored adaptation of the credited NetSriK arm. The original knife was shortened. Door, charge, swing and strike effects are synthesized. Original credits and license links above apply.
 
 ## Awakening update
 
@@ -61,3 +61,8 @@ The 14 WAV files were synthesized for this project from noise, filters, oscillat
 - Doll calls now use four natural takes from [Female High Pitched Scream SFX by WuxiaScrub](https://opengameart.org/content/female-high-pitched-scream-sfx), CC0. Edited with filtering, room reverb and breath from rubberduck's CC0 pack. The old synthetic cries have been replaced.
 - Undertow and Wire are original synthesized game music. No reference soundtrack samples were used.
 - Original shopping trolley mesh and four wrist motion curves created for Last Service in Blender 4.3.
+
+## Pistol and audio
+
+- [FPS pistol animations](https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d) by Cransh, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original glTF and textures via [ZERO_FRAME](https://github.com/xssl9/ZERO_FRAME/tree/HEAD/assets/weapons/pistol). Adjusted camera framing and grip angle, retargeted wrist and finger motion onto the Last Service arm meshes, added timed audio in Godot.
+- [Cozy Firearms SFX by Spaceyyy](https://hiimspaceyyy.itch.io/cozy-firearms-sfx). Edited, trimmed and mixed for gunfire, handling and impact effects under the included license (assets/cransh/sfx/LICENSE.txt). Do not redistribute as standalone sound assets.

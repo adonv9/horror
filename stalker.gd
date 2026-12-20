@@ -13,6 +13,7 @@ const VOICES := [
 	"res://assets/roar.ogg", "res://assets/crawler-scream.ogg", "res://assets/shriek1.ogg",
 	"res://assets/real/sound/baby-cry.wav", "res://assets/monster-scream.ogg"
 ]
+const CRAWLER := 1
 const CEILING_ZOMBIE := 2
 const BABY := 3
 const TALL := 4
@@ -130,7 +131,7 @@ func _ready() -> void:
 	voice.position.y = [1.35,1.35,1.35,.9,2.5][variant]
 	health = FULL[variant]
 	voice.unit_size = 2.8
-	voice.max_db = 4.3 if variant == 2 else (-3.0 if variant in [0, BABY, TALL] else -7.0)
+	voice.max_db = -7.
 	for source in [contact,impact]:
 		add_child(source)
 		source.unit_size = 2.2
@@ -139,9 +140,9 @@ func _ready() -> void:
 	contact.stream = GRIT[0] if variant == CEILING_ZOMBIE else WET[0]
 	contact.volume_db = -10
 	if variant == CEILING_ZOMBIE:
-		contact.max_db = 1
+		contact.max_db = -8
 		contact.unit_size = 3.1
-		impact.max_db = -1
+		impact.max_db = -7
 	impact.max_distance = 28
 	impact.stream = preload("res://assets/impact.wav")
 	voice.max_distance = 30.0 if variant == TALL else 18.0
@@ -151,17 +152,17 @@ func _ready() -> void:
 		var huge := variant == TALL
 		voice.unit_size = 12. if huge else (8.5 if variant == 0 else 6.)
 		voice.max_distance = 66 if huge else (49 if variant == 0 else 31)
-		voice.max_db = 1.
+		voice.max_db = -6.
 		contact.unit_size = 8. if huge else 4.
-		contact.volume_db = -2. if huge else -5.
-		contact.max_db = -2
+		contact.volume_db = -8. if huge else -11.
+		contact.max_db = -8
 		contact.max_distance = 40 if huge else 19
 		if variant == 0:
 			add_child(callout)
 			callout.stream = HOWLS[Sound.WALKER]
 			callout.unit_size = 12
 			callout.max_distance = 55
-			callout.max_db = 1
+			callout.max_db = -8
 			callout.position.y = 1.65
 	if variant == CEILING_ZOMBIE:
 		add_ceiling_dust()
@@ -207,7 +208,7 @@ func add_ceiling_dust() -> void:
 func update_presence(player: CharacterBody3D, delta: float) -> void:
 	var distance := global_position.distance_to(player.global_position)
 	if dust:
-		contact.volume_db = lerpf(-3.4,-15.0,smoothstep(2.4,8.5,distance))
+		contact.volume_db = lerpf(-8.,-16.0,smoothstep(2.4,8.5,distance))
 	if variant == TALL and not chasing:
 		murmur -= delta
 		if murmur <= 0 and not voice.playing:
@@ -232,7 +233,7 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 				contact.stream = (GRIT if dust else WET).pick_random()
 				contact.play()
 	if dust:
-		voice.volume_db = lerpf(3.9,-9.5,smoothstep(1.7,11.0,distance))
+		voice.volume_db = lerpf(-6.,-14.,smoothstep(1.7,11.0,distance))
 		voice.unit_size = 3.9
 		murmur -= delta
 		giggle_delay -= delta
@@ -769,7 +770,7 @@ func scream(pitch: float, clip: AudioStream = null) -> void:
 	if not slain:
 		voice.stream = clip if clip else (SHRIEKS[Sound.DOLL] if variant == CEILING_ZOMBIE else load(VOICES[variant]))
 	if variant in [BABY,TALL,0]:
-		voice.volume_db = 1.
+		voice.volume_db = -6.
 	if voice.stream:
 		voice.pitch_scale = pitch
 		voice.play()

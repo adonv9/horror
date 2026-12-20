@@ -22,6 +22,12 @@ func run():
 	change_scene_to_file("res://main.tscn"); await process_frame; await process_frame; await physics_frame
 	await key(KEY_F1); ok("F1 opens during the intro",tools().back.visible); ok("fits the window",tools().back.get_child(0).get_rect().end.y<root.get_visible_rect().size.y)
 	await key(KEY_F1); ok("F1 closes",not tools().back.visible)
+	await press("Animation Room")
+	ok("studio",current_scene.station.stage==2 and current_scene.player.loadout.has_pistol and current_scene.creatures.is_empty())
+	await press("Watcher")
+	ok("studio spawn",current_scene.creatures.size()==1)
+	await press("Animation Room")
+	ok("studio reset",current_scene.creatures.is_empty())
 	await press("Platform"); var g=current_scene; ok("Platform "+str(g.station.cell_at(g.player.position)),g.mode=="play" and g.station.cell_at(g.player.position)==Vector2i(9,15))
 	await press("Can't die"); await key(KEY_F1); g.on_hit(); ok("cannot be hurt",g.health==5)
 	await press("Give everything"); ok("gear",g.player.loadout.has_pistol and g.player.medkits>0 and g.mode=="play")
@@ -45,3 +51,4 @@ func run():
 	g=current_scene; ok("jump after dying",g.mode=="play" and g.station.stage==3)
 	await press("Start"); for i in 5: await physics_frame
 	g=current_scene; ok("start over, mode "+g.mode,g.station.stage==1 and g.mode in ["wake","scene"]); print("FAILED ",bad); quit()
+

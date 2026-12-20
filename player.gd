@@ -50,7 +50,7 @@ func _ready() -> void:
 	camera.add_child(torch)
 	camera.add_child(pocket)
 	camera.add_child(loadout)
-	hurt_audio.volume_db = -1.5
+	hurt_audio.volume_db = -8.
 	add_child(hurt_audio)
 	torch.position = Vector3(-.2,-.11,0)
 	torch.light_specular = .11
@@ -80,7 +80,12 @@ func store_medkit() -> bool:
 	return true
 
 
+func torch_equipped() -> bool:
+	return loadout.selected == Loadout.PHONE and not loadout.swapping
+
+
 func replace_battery() -> void:
+	if not torch_equipped(): return
 	if spares > 0 and battery < FULL_CHARGE - 0.5:
 		spares -= 1
 		battery = FULL_CHARGE
@@ -148,13 +153,14 @@ func _physics_process(delta: float) -> void:
 	var kick := pow(damage, 3.0)
 	camera.h_offset = kick * .038 * sin(damage*52)
 	camera.v_offset = kick * .026 * cos(damage*74)
-	camera.rotation.z = kick * .062 * sin(damage*29)
+	camera.rotation.z = kick * .062 * sin(damage*29) + loadout.pulse.y
+	camera.v_offset += loadout.pulse.x
 	damage = maxf(damage - delta * 0.7, 0.0)
 
 
 func update_light(delta: float) -> void:
 	var remaining := clampf(battery/FULL_CHARGE,0,1)
-	torch.visible = torch_on
+	torch.visible = torch_on and remaining > 0.
 	if not torch.visible or remaining >= .10:
 		flicker_timer = 0
 		sputter = 1
@@ -167,7 +173,4 @@ func update_light(delta: float) -> void:
 			else:
 				sputter = randf_range(.06,.32)
 				flicker_timer = randf_range(.065,.19)
-	# A dead cell still leaves a weak ember, so the player is never fully blind.
-	var strength := .45+2*remaining if remaining > 0 else .55
-	var waver := sputter if remaining > 0 else maxf(sputter,.55)
-	torch.light_energy = strength * waver * (1-damage*.52)
+	torch.light_energy = (.45+2*remaining) * sputter * (1-damage*.52) if torch.visible else 0.

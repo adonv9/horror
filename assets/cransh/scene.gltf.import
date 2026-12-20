@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cx1mkwfqy1ipo"
-path="res://.godot/imported/service_pistol.gltf-983f1f03a28ee9d1ec9c64c0e2de4371.scn"
+uid="uid://dfr50oh4ajkml"
+path="res://.godot/imported/scene.gltf-2678fcc118ef6d7e4c0ae29128e46e04.scn"
 
 [deps]
 
-source_file="res://assets/real/service_pistol/service_pistol.gltf"
-dest_files=["res://.godot/imported/service_pistol.gltf-983f1f03a28ee9d1ec9c64c0e2de4371.scn"]
+source_file="res://assets/cransh/scene.gltf"
+dest_files=["res://.godot/imported/scene.gltf-2678fcc118ef6d7e4c0ae29128e46e04.scn"]
 
 [params]
 

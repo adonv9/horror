@@ -20,32 +20,34 @@ With Godot available on the command line, run `godot --path .` from the project 
 | WASD | Move |
 | Mouse | Look |
 | Shift | Sprint |
-| Left click | Interact with an object in reach, or attack |
+| Left click | Attack |
+| E | Pick up, read or interact |
 | Mouse wheel | Cycle owned items in either direction and lower the inventory |
 | 1 | Equip the knife |
 | 2 | Equip the pistol after finding it |
 | 3 | Hold the phone and check its charge |
 | G | Reload the pistol |
-| E | Raise or lower your inventory |
+| Tab or I | Raise or lower your inventory |
 | F | Toggle the phone flashlight |
-| R | Install a spare and switch the flashlight on |
+| R | Reload the pistol when equipped, otherwise fit a spare battery |
+| B | Fit a spare battery |
 | H | Use a medkit |
-| E then left click | Use an item in the inventory, such as a spare battery or a medkit |
+| Tab then left click | Use an item in the inventory, such as a spare battery or a medkit |
 | Space or Enter | Skip the opening text, then skip waking up |
 | - and + | Darker or brighter picture |
-| Esc | Pause or resume |
+| Esc | Pause, adjust master volume or resume |
 | F1 | Test menu: jump to places, spawn monsters, fly (not in released builds) |
 | Enter | Resume after pausing, or restart after the run ends |
 
 You start with a knife. Find the pistol in the equipment locker on the way to the platform, with ammunition nearby. Each ammo box adds six spare rounds.
 
-A full battery lasts about 65 seconds with the flashlight on. Look for battery packs on stands throughout the station. Pick up a pack with **left click** and carry up to three. The phone's four lights indicate its remaining charge. Medkits are green tins on stands. Carry up to two. Each restores three of your five health marks after about a second. There are three in the station and three around Larch Street. For asset information, see [Credits](CREDITS.md).
+A full battery lasts about 65 seconds with the flashlight on. Look for battery packs on stands throughout the station. Pick up a pack with **E** and carry up to three. The phone's four lights indicate its remaining charge. Medkits are green tins on stands. Carry up to two. Each restores three of your five health marks after about a second. There are three in the station and three around Larch Street. For asset information, see [Credits](CREDITS.md).
 
 ## Horror update
 
 Walk and sprint use distance-based footsteps at about 2 and 3 steps per second. Scroll through knife, pistol and phone. Drawing takes 0.35 seconds. Swapping cancels a reload. Listen for a crunch and a cry on contact. The five marks on the lower left appear after taking damage. Each hit grants 1.08 seconds of protection. At two marks or less a heartbeat and red edges persist.
 
-Every monster can be killed, with the knife or with fewer pistol shots. The tall one takes the most. The doll's voice carries up to 18 metres and the movement sound cuts off at 8.5 metres. Listen for dragging feet, fading room tone and clicks from failing lights. Ceiling bulbs break when a pursuing doll crawls through them.
+The tall one is invulnerable. Avoid it. The doll's voice carries up to 18 metres and the movement sound cuts off at 8.5 metres. Listen for dragging feet, fading room tone and clicks from failing lights. Ceiling bulbs break when a pursuing doll crawls through them.
 
 ## Locker update
 
@@ -59,7 +61,7 @@ The walker uses short bursts of speed. Monsters can now strike every 1.32 second
 
 The flashlight fades throughout its charge and sputters below 10%. Watch the four bars on the phone and the spare packs in the inventory. Only available interactions produce HUD text. The opening dialogue is audio only.
 
-Three short title cards play once per launch. Two notes, one above the bench in the first room and one beside the maintenance desk, explain what happened. Left click reads a note and pauses the game. All story text is in `story.gd`.
+Three short title cards play once per launch. Two notes, one above the bench in the first room and one beside the maintenance desk, explain what happened. E reads a note and pauses the game. All story text is in `story.gd`.
 
 Knife strikes rotate through a diagonal cut, backhand and thrust. Damage is checked at contact. A knife hit can interrupt an enemy only once every 2.2 seconds, so standing still and slashing gets you hurt. Nearby dolls have louder voices and skittering sounds. A chasing doll breaking a bulb makes a loud glass sound throughout the stage. There are also sudden bursts of vapour from damaged pipes. Start with a low headphone volume.
 

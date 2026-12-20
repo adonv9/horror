@@ -26,6 +26,7 @@ var inspecting := false
 var rounds := 0
 var reserve := 0
 var charge_level := 1.0
+var torch_equipped := false
 var animation: Tween
 var glow := OmniLight3D.new()
 
@@ -46,17 +47,14 @@ func _ready() -> void:
 	for y in [-.080, .048]:
 		part(self, Vector3(-.232, y, .008), Vector3(.078, .014, .026), webbing)
 
-	var blade := (preload("res://assets/real/fish_knife/fish_knife.gltf") as PackedScene).instantiate() as Node3D
-	Station.weather(blade, Color("#a8a096"), .4)
-	blade.scale = Vector3.ONE * 1.12
+	var blade := (preload("res://assets/real/service_knife.scn") as PackedScene).instantiate() as Node3D
+	blade.scale = Vector3.ONE * .69
+	blade.position.y = -.061
 	knife.add_child(blade)
 	add_item("knife", knife, Vector3(-.152, 0, .006), Vector3(.026, .125, .02))
 	part(self, Vector3(-.152, -.060, .004), Vector3(.048, .014, .034), webbing)
 
-	var gun := (preload("res://assets/real/service_pistol/service_pistol.gltf") as PackedScene).instantiate() as Node3D
-	Station.weather(gun, Color("#8c8982"), .4)
-	Station.strip_pistol(gun)
-	gun.position = Vector3(-.058, -.014, 0)
+	var gun := preload("res://pistol_prop.gd").make(true)
 	pistol.add_child(gun)
 	add_item("pistol", pistol, Vector3(.008, .066, .014), Vector3(.115, .066, .02))
 	pistol.hide()
@@ -195,10 +193,11 @@ func caption() -> String:
 		"card":
 			return "[LMB]  Look at pass"
 		"battery":
-			return "[LMB]  Fit battery" if charge_level < .99 else "Spare battery      torch is full"
+			if charge_level >= .998: return "Spare battery      torch is full"
+			return "[LMB]  Fit battery" if torch_equipped else "Equip the flashlight first"
 		"medkit":
 			return "[LMB]  Use medkit" if hurt else "Medkit      you are not hurt"
-	return "[E]  Close"
+	return "[Tab]  Close"
 
 
 func inspect(open: bool) -> void:

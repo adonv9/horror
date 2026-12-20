@@ -60,10 +60,20 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
+- The service knife and inventory use service_knife.scn. The left torch is held high. Equip slot 3 to replace a battery. At zero charge the beam goes dark.
+- Right palm fitted around the lower Cransh grip. Bare hands use smooth shading without glove textures. ADS sits 5% below center. t_mag.gd checks alignment of sights and shot ray.
+- Cransh previews guide both magazines from below with the support hand. Run t_insertion.gd and t_sleeves.gd. Shared arm skin uses a light warm tint.
+- Imported clips > Cransh Hold A–D previews three lowered grips and the source framing. C is the preview default. Play Cransh previews five clips on Last Service arms via cransh_hand.gd. Run t_clips.gd after changes. Pickup, inventory and gameplay now use Cransh.
+- In Animation Room, F1 > Pistol tests offers Auto, Full and Quick reloads with 3 shot mixes. t_mag.gd exercises previews and ammo.
+- F1 > Animation Room loads a neutral 16 x 22.4 m test space with gear. Jump again to clear creatures and refill.
+- Grip update. E handles world interactions. Tab or I opens inventory. Esc during gameplay opens pause_menu.gd with persisted master volume. The breaker adds a ground crawler. F1 flight lands on clear floor.
+- In F1 Animation Room choose Knife 1�3 to preview and equip Quick jab, Long reach or Low thrust. Timing is in loadout.gd. Test with t_thrust.gd. View-model materials stay separate from the world pistol. The route and F1 tests passed with health assists in t_play.
 - Larch Square update. Keep the police route and yard in sync with t_play.gd. Six street closures sit in front of return facades. Town window batches split the glass surface from its frame. Train and shop panes use Station.glazing. Game.strike checks the nearest reachable pane before dealing damage.
 - Train tunnels and service walks are scenery beyond the platform. Hall pillars are tiled and station lighting uses paired strips. The two steam valve assemblies in dressing.gd still trigger pipe joint warnings in t_ends and t_through.
 - Loading bay update. Undertow for exploration, Wire for release and the escape, Slow Dread on the rush. Metal Pulse and Fast Pursuit alternate randomly on walkers. Default steps B, walker A, doll B.
-- Blender wrist keyframes are sampled in assets/wrist_paths.json. The two overhead patrols are now ground crawlers. Guarded side lanes branch from the escape route.
-- Night update on bb87ed5. Hold right mouse to aim, R to reload a held pistol, B to fit a battery. `soundtrack.gd` selects footsteps A–D and voices A–C by index. The music in the game is original.
+- The two overhead patrols are now ground crawlers. Guarded side lanes branch from the escape route.
+- Night update on bb87ed5. Hold right mouse to aim, R to reload a held pistol, 3 then R to fit a battery. `soundtrack.gd` selects footsteps A–D and voices A–C by index. The music in the game is original.
 - Three tall ones and three additional outdoor dolls. Phone call locks input. Four dolls in the yard track your position, then chase you through the north passage. The automated run reached the end with health assists.
 - Check Forward+ on real hardware, mix by ear and playtest the chase. The street overlap test timed out. Three earlier lamp sounds (ballast0-2.wav) still need licence confirmation or replacement before release.
+
+

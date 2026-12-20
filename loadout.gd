@@ -12,22 +12,16 @@ const WEAPON_POSE := Vector3(0.250, -0.205, -0.560)
 const PHONE_POSE := Vector3(0.245, -0.165, -0.540)
 # Hands are drawn with a narrower lens than the world, so they are not stretched.
 const HAND_FOV := 50.0
-# Both hands on the pistol, turned a little into the screen.
-const AIM := Vector3(.114, .31, -.045)
 var aim := 0.0
-var fetch: Tween
-var shot := AudioStreamPlayer.new()
-const FIST := Vector3(-.0165, -.006, -.078)
-const GUN_TURN := Vector3(.20, PI * .5 - .10, 0)
-const GUN_AT := Vector3(0, .004, -.030)
-const SUPPORT_FIST := Vector3(-.040, -.004, -.080)
-const SUPPORT := Vector3(-.026, -.031, .005)
-const SUPPORT_TURN := Vector3(.16, -.58, .06)
-const BLADE_SIZE := 1.25
-const BLADE_AT := Vector3(0, .062, 0)
-const BLADE_TURN := Vector3(0, PI * .5, 0)
-const RELOAD := 1.25
-const SLIDE_BACK := Vector3(-.026, 0, 0)
+# Auto selects the complete animation for an empty pistol.
+static var style := 0
+static var shake_enabled := true
+var duration := 0.0
+var pulse := Vector2.ZERO
+const BLADE_TURN := Vector3(0, Arm.HANDLE_TURN, 0)
+var grip_twist := Quaternion.IDENTITY
+
+
 
 var pending := KNIFE
 var swapping := false
@@ -38,14 +32,12 @@ var reserve := 0
 var cooldown := 0.0
 var reload_time := 0.0
 var knife: Node3D
-var pistol: Arm
+var pistol := preload("res://pistol_gallery.gd").new()
 var held_phone: Node3D
 var phone := Phone.new()
 var lantern: Node3D
-var support: Arm
-var reload_mag: MeshInstance3D
 var hands := Node3D.new()
-var slide: Node3D
+
 # Springs that make the hands lag, bob and kick instead of sitting still.
 var lag := Vector2.ZERO
 var lag_speed := Vector2.ZERO
@@ -61,18 +53,19 @@ var hurry := 0.0
 var breath := 0.0
 var side_torch := Phone.new()
 var audio := AudioStreamPlayer.new()
-var flash := OmniLight3D.new()
-var blaze := Node3D.new()
-var smoke: MeshInstance3D
-var casing: MeshInstance3D
 var ambient_fill := OmniLight3D.new()
 var edge_light := OmniLight3D.new()
 var motion: Tween
-var swing := 0
+static var thrust_style := 0
 var blade_motion: Tween
-var motions: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/wrist_paths.json"))
+const THRUSTS := ["Quick jab","Long reach","Low thrust"]
 var rest := Vector3.ZERO
-const WRIST := Vector3(-.11,-.39,.50)
+const WRIST := Vector3(-.32,-.35,.69)
+const DURATIONS := [.45,.71,.60]
+const CONTACT := [.39,.48,.43]
+var contact_time := 0.
+var torch_rest := Vector3.ZERO
+var torch_pose := Quaternion.IDENTITY
 
 
 
@@ -80,57 +73,38 @@ func _ready() -> void:
 	position = WEAPON_POSE
 	scale = Vector3.ONE * 0.84
 	add_child(hands)
-	shot.stream = preload("res://assets/pistol-shot.ogg")
-	shot.volume_db = -2
-	shot.max_polyphony = 5
-	add_child(shot)
 	knife = Arm.new(false, "Grip")
 	hands.add_child(knife)
-	var blade := equip(knife, preload("res://assets/real/fish_knife/fish_knife.gltf"), Color("#a8a096"), .55)
-	blade.position = BLADE_AT
+	var blade := preload("res://assets/real/service_knife.scn").instantiate() as Node3D
+	knife.grip.add_child(blade)
+	var rest_basis := Basis.from_euler(WRIST)
+	var blade_axis := Vector3(-.89,.41,-.10).normalized()
+	var back := Vector3(.45,.94,.19).cross(blade_axis).normalized()
+	var hold := Basis(blade_axis.cross(back),blade_axis,back)
+	grip_twist = (rest_basis.inverse()*hold*knife.grip.basis.inverse()).get_rotation_quaternion()
 	blade.rotation = BLADE_TURN
-	blade.scale = Vector3.ONE * BLADE_SIZE
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://blade.gdshader")
+	blade.get_node("Steel").material_override = finish
 	lantern = Arm.new(true, "Grip_Shaft")
 	hands.add_child(lantern)
 	lantern.grip.add_child(side_torch)
-	side_torch.position.y = .035
-	side_torch.rotation.y = .48
-	aim_torch(lantern, Vector3(-.94, -.44, .44))
-	get_viewport().size_changed.connect(frame_hands)
-	frame_hands()
-	pistol = Arm.new(false, "Pistol")
-	hands.add_child(pistol)
-	pistol.position = Vector3(-.035, .078, .115)
-	pistol.scale = Vector3.ONE * 1.12
-	pistol.rotation = AIM
-	support = Arm.new(true, "Support")
-	pistol.add_child(support)
-	support.position = SUPPORT
-	support.rotation = SUPPORT_TURN
-	var gun := equip(pistol, preload("res://assets/real/service_pistol/service_pistol.gltf"), Color("#55534f"), .4)
-	gun.reparent(pistol, false)
-	Station.strip_pistol(gun)
-	var spare := gun.find_child("service_pistol_magazine_loaded", true, false) as MeshInstance3D
-	if spare:
-		reload_mag = MeshInstance3D.new()
-		reload_mag.mesh = spare.mesh
-		reload_mag.scale = Vector3.ONE * .4
-		reload_mag.position = Vector3(0, -.018, 0)
-		reload_mag.hide()
-		support.grip.add_child(reload_mag)
-		Station.handheld(reload_mag)
-	gun.rotation = GUN_TURN
-	gun.position = GUN_AT
-	slide = gun.find_child("*slide*", true, false) as Node3D
-	build_fire(gun)
-	pistol.hide()
+	side_torch.position.y = -.031
+	# Overhand carry. Reverse the barrel in the fist so the lens still faces forward.
+	side_torch.trail_loop()
+	side_torch.rotation = Vector3(PI,2.1,0)
+	aim_torch(lantern, Vector3(-1., -.78, .28))
+	torch_pose = lantern.quaternion
 	held_phone = Arm.new(false, "Grip_Shaft")
 	hands.add_child(held_phone)
 	held_phone.grip.add_child(phone)
-	phone.position.y = .012
-	phone.rotation.y = .75
-	aim_torch(held_phone, Vector3(.62, -.62, .48))
+	phone.position.y = -.031
+	phone.trail_loop()
+	phone.rotation = Vector3(PI,.29,0)
+	aim_torch(held_phone, Vector3(1., -.78, .28))
 	held_phone.hide()
+	get_viewport().size_changed.connect(frame_hands)
+	frame_hands()
 	ambient_fill.position = Vector3(-0.218, 0.21, 0.27)
 	ambient_fill.light_energy = 0.20
 	ambient_fill.light_color = Color("#a3b8c5")
@@ -144,115 +118,19 @@ func _ready() -> void:
 	edge_light.light_cull_mask = 2
 	edge_light.omni_range = .95
 	add_child(edge_light)
-	flash.position = Vector3(-0.028, 0.072, -0.18)
-	flash.light_color = Color("#ffc18c")
-	flash.light_energy = 4.5
-	flash.omni_range = 11.0
-	flash.light_cull_mask = 1
-	flash.hide()
-	add_child(flash)
 	audio.volume_db = -16.0
 	add_child(audio)
 	narrow_lens()
-
-
-# Muzzle fire, smoke and the spent case, all riding on the gun.
-func build_fire(gun: Node3D) -> void:
-	var glow := GradientTexture2D.new()
-	glow.fill = GradientTexture2D.FILL_RADIAL
-	glow.fill_from = Vector2(.5, .5)
-	glow.fill_to = Vector2(.5, 0)
-	glow.width = 64
-	glow.height = 64
-	glow.gradient = Gradient.new()
-	glow.gradient.offsets = PackedFloat32Array([0, .25, 1])
-	glow.gradient.colors = PackedColorArray([Color(1, .95, .8), Color(1, .55, .18, .75), Color(1, .25, .05, 0)])
-	var fire_paint := StandardMaterial3D.new()
-	fire_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fire_paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	fire_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fire_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	fire_paint.albedo_texture = glow
-	gun.add_child(blaze)
-	blaze.position = Vector3(.178, .062, 0)
-	for turn in [Vector3(0, PI * .5, 0), Vector3.ZERO, Vector3(PI * .5, 0, 0)]:
-		var sheet := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		quad.size = Vector2(.11, .11) if turn.y else Vector2(.20, .05)
-		sheet.mesh = quad
-		sheet.material_override = fire_paint
-		sheet.rotation = turn
-		sheet.position.x = 0.0 if turn.y else .07
-		blaze.add_child(sheet)
-		Station.handheld(sheet)
-	blaze.hide()
-	smoke = MeshInstance3D.new()
-	var puff := QuadMesh.new()
-	puff.size = Vector2(.10, .10)
-	smoke.mesh = puff
-	var haze := fire_paint.duplicate() as StandardMaterial3D
-	haze.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	haze.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	haze.billboard_keep_scale = true
-	haze.albedo_texture = preload("res://assets/mist.png")
-	haze.albedo_color = Color(.62, .61, .58, .55)
-	smoke.material_override = haze
-	gun.add_child(smoke)
-	Station.handheld(smoke)
-	smoke.hide()
-	casing = MeshInstance3D.new()
-	var shell := CylinderMesh.new()
-	shell.top_radius = .0045
-	shell.bottom_radius = .0048
-	shell.height = .019
-	shell.radial_segments = 10
-	casing.mesh = shell
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color("#7d5f2c")
-	brass.metallic = .5
-	brass.roughness = .35
-	casing.material_override = brass
-	gun.add_child(casing)
-	Station.handheld(casing)
-	casing.hide()
-
-
-func fire() -> void:
-	blaze.rotation.x = randf() * TAU
-	blaze.scale = Vector3.ONE * randf_range(.8, 1.25)
-	blaze.show()
-	get_tree().create_timer(.07).timeout.connect(blaze.hide)
-	smoke.position = Vector3(.185, .064, 0)
-	smoke.scale = Vector3.ONE * .6
-	smoke.transparency = .2
-	smoke.show()
-	var drift := create_tween().set_parallel()
-	drift.tween_property(smoke, "position", Vector3(.23, .15, randf_range(-.03, .03)), .7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	drift.tween_property(smoke, "scale", Vector3.ONE * 2.4, .7)
-	drift.tween_property(smoke, "transparency", 1.0, .7)
-	drift.chain().tween_callback(smoke.hide)
-	# The case jumps out to the right, spins and drops.
-	casing.show()
-	var start := Vector3(.015, .078, .012)
-	var spin := Vector3(randf_range(6, 12), randf_range(-9, 9), randf_range(6, 12))
-	var side := randf_range(.8, 1.15)
-	var toss := create_tween()
-	toss.tween_method(func(t: float) -> void:
-		casing.position = start + Vector3(-.25 * t, 1.15 * t - 4.2 * t * t, side * t)
-		casing.rotation = spin * t * 2.5, 0.0, .55, .55)
-	toss.tween_callback(casing.hide)
-
-
-func equip(arm: Arm, scene: PackedScene, tint: Color, metal: float) -> Node3D:
-	var prop := scene.instantiate() as Node3D
-	arm.grip.add_child(prop)
-	Station.weather(prop, tint, metal)
-	return prop
+	hands.add_child(pistol)
+	# Cancel the legacy knife rig's rest offset, retaining swap and sway.
+	pistol.transform = transform.affine_inverse()
+	pistol.play_clip(2)
+	pistol.hide()
 
 
 # Turn the fist so the torch points ahead and the forearm leaves the frame.
 func aim_torch(arm: Arm, forearm: Vector3) -> void:
-	var ahead := Vector3( .235 if arm.left else -.16, .11, -1).normalized()
+	var ahead := Vector3(-.135 if arm.left else .16, .102 if arm.left else -.11, 1).normalized()
 	var back := (forearm - ahead * forearm.dot(ahead)).normalized()
 	arm.basis = Basis(ahead.cross(back), ahead, back) * arm.grip.basis.inverse()
 
@@ -262,6 +140,10 @@ func narrow_lens() -> void:
 		for i in mesh.mesh.get_surface_count():
 			var surface := mesh.get_active_material(i) as BaseMaterial3D
 			if surface:
+				# A view model must never change the projection of a world pickup.
+				if not mesh.material_override:
+					surface = surface.duplicate()
+					mesh.set_surface_override_material(i,surface)
 				surface.use_fov_override = true
 				surface.fov_override = HAND_FOV
 				# Keep outstretched hands from sinking into nearby walls.
@@ -279,14 +161,18 @@ func frame_hands() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var ratio := clampf(size.x/maxf(1,size.y),.85,2.4)
 	# Offsets are relative to the camera's vertical FOV, for both square and wide windows.
-	rest = Vector3((.168*ratio-WEAPON_POSE.x)/scale.x,.020,-.095)
-	lantern.position = Vector3((-.195*ratio-WEAPON_POSE.x)/scale.x,-.012,-.165)
+	held_phone.position.x = (minf(.138*ratio,PHONE_POSE.x)-PHONE_POSE.x)/scale.x
+	rest = Vector3((.067*ratio-WEAPON_POSE.x)/scale.x,.096,.345)
+	torch_rest = Vector3((-.106*ratio-WEAPON_POSE.x)/scale.x,.380,.162)
+	lantern.position = torch_rest
 	if not blade_motion or not blade_motion.is_running():
 		reset_grip()
 
 func reset_grip() -> void:
 	knife.position = rest
-	knife.rotation = WRIST
+	knife.quaternion = Quaternion.from_euler(WRIST)*grip_twist
+	lantern.position = torch_rest
+	lantern.quaternion = torch_pose
 
 func select(slot: int) -> void:
 	if slot == PISTOL and not has_pistol:
@@ -297,17 +183,10 @@ func select(slot: int) -> void:
 	if swapping:
 		return
 	swapping = true
-	if fetch and fetch.is_valid():
-		fetch.kill()
-	support.position = SUPPORT
-	support.rotation = SUPPORT_TURN
-	support.open = 0
-	if reload_mag:
-		reload_mag.hide()
-	reload_time = 0.0
+	cancel_reload()
 	if motion:
 		motion.kill()
-	flash.hide()
+	if selected==PISTOL: pistol.cue(7)
 	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	motion.tween_property(self,"position",Vector3(.24,-.66,-.46),.14)
 	motion.parallel().tween_property(self,"rotation",Vector3(-.55,.14,.32),.14)
@@ -325,7 +204,11 @@ func draw_item() -> void:
 	pistol.visible = selected == PISTOL
 	held_phone.visible = selected == PHONE
 	lantern.visible = selected == KNIFE
-	play_sound(preload("res://assets/equipment-click.ogg"),-22,1.15)
+	if selected==PISTOL:
+		pistol.play_clip(2)
+		pistol.cue(6)
+	else:
+		play_sound(preload("res://assets/equipment-click.ogg"),-22,1.15)
 	motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	motion.tween_property(self,"position",PHONE_POSE if selected == PHONE else WEAPON_POSE,.21)
 	motion.parallel().tween_property(self,"rotation",Vector3.ZERO,.21)
@@ -351,43 +234,36 @@ func collect_ammo() -> void:
 func reload() -> void:
 	if swapping or selected != PISTOL or reload_time > 0.0 or rounds >= MAGAZINE_SIZE or reserve == 0:
 		return
-	reload_time = RELOAD
-	support.show()
-	# Tip the gun over while the other hand fetches a magazine and pushes it home.
-	if motion:
-		motion.kill()
-	motion = create_tween().set_trans(Tween.TRANS_SINE)
-	motion.tween_property(self, "rotation", Vector3(.34, .10, -.42), .24)
-	motion.parallel().tween_property(self, "position", WEAPON_POSE + Vector3(-.02, .012, .03), .24)
-	motion.tween_interval(.52)
-	motion.tween_property(self, "position", WEAPON_POSE + Vector3(-.02, .030, .03), .06)
-	motion.tween_property(self, "rotation", Vector3.ZERO, .26)
-	motion.parallel().tween_property(self, "position", WEAPON_POSE, .26)
-	fetch = create_tween().set_trans(Tween.TRANS_SINE)
-	fetch.tween_property(support, "position", Vector3(-.10, -.30, .06), .30).set_ease(Tween.EASE_IN)
-	fetch.parallel().tween_property(support, "open", .82, .22)
-	fetch.parallel().tween_property(support, "rotation", SUPPORT_TURN + Vector3(-.5, .2, .3), .30)
-	if reload_mag:
-		fetch.tween_callback(reload_mag.show)
-	fetch.tween_interval(.14)
-	fetch.tween_property(support, "position", Vector3(-.012, -.115, .012), .26).set_ease(Tween.EASE_OUT)
-	fetch.tween_property(support, "position", Vector3(-.012, -.080, .006), .06)
-	fetch.tween_callback(play_sound.bind(preload("res://assets/equipment-click.ogg"), -15.0, 1.1))
-	if reload_mag:
-		fetch.tween_callback(reload_mag.hide)
-	fetch.tween_property(support, "position", SUPPORT, .24)
-	fetch.parallel().tween_property(support, "open", 0.0, .24)
-	fetch.parallel().tween_property(support, "rotation", SUPPORT_TURN, .24)
-	play_sound(preload("res://assets/equipment-click.ogg"), -18.0, 0.89)
+	var full := style == 1 or (style == 0 and rounds == 0)
+	pistol.play_clip(0 if full else 1)
+	duration = pistol.length
+	reload_time = duration
+
+
+func cancel_reload() -> void:
+	if reload_time>0:
+		for i in 4: pistol.sources[i].stop()
+		pistol.play_clip(2)
+	reload_time = 0.
+	pulse = Vector2.ZERO
 
 
 func advance(delta: float) -> void:
-	cooldown = maxf(0.0, cooldown - delta)
-	if reload_time <= 0.0:
+	cooldown = maxf(0.0,cooldown-delta)
+	if selected != PISTOL:
 		return
-	reload_time = maxf(0.0, reload_time - delta)
-	if reload_time <= 0.0:
-		var loaded := mini(MAGAZINE_SIZE - rounds, reserve)
+	pistol.sights = smoothstep(0.,1.,aim)
+	if reload_time<=0:
+		pistol.locomotion(pace>.22)
+	pistol.tick(delta)
+	if reload_time<=0:
+		return
+	reload_time = maxf(0.,duration-pistol.elapsed)
+	var j := maxf(0.,pistol.elapsed-1.055)
+	pulse = Vector2(.002,.006)*exp(-17*j)*sin(j*68) if shake_enabled else Vector2.ZERO
+	if reload_time<=0:
+		pulse = Vector2.ZERO
+		var loaded := mini(MAGAZINE_SIZE-rounds,reserve)
 		reserve -= loaded
 		rounds += loaded
 
@@ -396,29 +272,20 @@ func attack() -> int:
 	if swapping or selected == PHONE or cooldown > 0.0 or (selected == PISTOL and reload_time > 0.0):
 		return 0
 	if selected == KNIFE:
-		cooldown = .53
+		cooldown = DURATIONS[thrust_style]
+		contact_time = cooldown * CONTACT[thrust_style]
 		slash()
 		return 1
 
 	cooldown = 0.31
 	if rounds == 0:
-		play_sound(preload("res://assets/equipment-click.ogg"), -21.0, 1.19)
+		pistol.cue(5)
 		return 0
 	rounds -= 1
 	kick_speed += 12.0
 	climb += .020
-	fire()
-	pistol.squeeze = 1.0
-	kick_side = randf_range(-1, 1)
-	if slide:
-		var rack := create_tween()
-		var home: Vector3 = slide.get_meta("home", slide.position)
-		slide.set_meta("home", home)
-		rack.tween_property(slide, "position", home + SLIDE_BACK, .035)
-		rack.tween_property(slide, "position", home, .075)
-	shot.play()
-	flash.show()
-	get_tree().create_timer(0.046).timeout.connect(flash.hide)
+	pistol.play_clip(4)
+	kick_side = randf_range(-1,1)
 	return 3
 
 
@@ -458,15 +325,11 @@ func carry(delta: float, body: CharacterBody3D, camera: Camera3D) -> void:
 	var sighting: bool = selected == PISTOL and not swapping and reload_time <= 0 and not body.pocket.raised and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	aim = move_toward(aim, 1. if sighting else 0., delta * 5.6)
 	var blend := smoothstep(0.,1.,aim)
-	# Align the notch with the camera axis using the slide's local sight height.
-	var straight := Basis(Vector3.UP,PI/2) * Basis.from_euler(GUN_TURN).inverse()
-	pistol.quaternion = Quaternion.from_euler(AIM).slerp(straight.get_rotation_quaternion(),blend)
-	var center := (Vector3(0,0,-.415)-WEAPON_POSE)/scale.x - (straight*GUN_AT + Vector3(0,.077,0))*1.12
-	pistol.position = Vector3(-.065,.038,.045).lerp(center,blend)
 	place *= 1.-blend
 	turn *= 1.-blend
-	place += Vector3(0, kick * .035, kick * .115)
-	turn += Vector3(kick * .62, kick * .07 * kick_side, kick * .10 * kick_side)
+	# The Cransh fire clip already supplies most of the recoil.
+	place += .18*Vector3(0, kick * .035, kick * .115)
+	turn += .18*Vector3(kick * .62, kick * .07 * kick_side, kick * .10 * kick_side)
 	hands.position = place
 	hands.rotation = turn
 
@@ -478,24 +341,31 @@ func play_sound(stream: AudioStream, volume: float, pitch: float) -> void:
 	audio.play()
 
 
-# Auto-clamped Blender curves sampled at 120 Hz, interpolated at display rate.
+# The game and the preview use the same normalized contact frame.
 func slash() -> void:
 	if blade_motion:
 		blade_motion.kill()
-	var style := swing
-	swing = (swing+1)%motions.size()
 	blade_motion = create_tween()
-	blade_motion.tween_method(sweep.bind(style),0.,1.,.53)
+	blade_motion.tween_method(sweep.bind(thrust_style),0.,1.,DURATIONS[thrust_style])
 	blade_motion.tween_callback(reset_grip)
 
+
 func sweep(t: float, style: int) -> void:
-	var keys: Array = motions[style]
-	var frame := t*(keys.size()-1)
-	var i := mini(floori(frame),keys.size()-2)
-	var a: Array = keys[i]
-	var b: Array = keys[i+1]
-	var offset := Arm.vec(a).lerp(Arm.vec(b),frame-i)
-	offset.x *= clampf((rest.x + WEAPON_POSE.x/scale.x)/.355,.5,1.22)
-	knife.position = rest + offset
-	var q := Quaternion.from_euler(Vector3(a[3],a[4],a[5]))
-	knife.quaternion = q.slerp(Quaternion.from_euler(Vector3(b[3],b[4],b[5])),frame-i)
+	var hit: float = CONTACT[style]
+	var prep: float = [.14,.27,.22][style]
+	var release := hit+.055
+	var pull := smoothstep(0.,prep,t)*(1.-smoothstep(prep,hit,t))
+	var reach := smoothstep(prep,hit,t)*(1.-smoothstep(release,.84,t))
+	var align := smoothstep(0.,prep+.05,t)*(1.-smoothstep(.72,1.,t))
+	var ready: Vector3 = [Vector3(.012,.024,.01),Vector3(.058,.046,.026),Vector3(-.018,-.015,.008)][style]
+	var end: Vector3 = [Vector3(.067,-.042,-.518),Vector3(.048,-.025,-.67),Vector3(.075,-.087,-.59)][style]
+	var axis := Vector3(-end.x,-end.y,-.215).normalized()
+	var start := Quaternion.from_euler(WRIST)*grip_twist
+	var turn := Quaternion(start*knife.grip.basis.y,axis)
+	var roll: float = [-.12,.28,-.48][style]
+	knife.quaternion = Quaternion(axis,roll*align)*Quaternion.IDENTITY.slerp(turn,align)*start
+	var extended := (end-WEAPON_POSE)/scale.x
+	knife.position = rest.lerp(extended,reach)+ready*pull
+	knife.position.y -= .025*smoothstep(release,.75,t)*(1.-smoothstep(.75,1.,t))
+	lantern.position = torch_rest
+	lantern.quaternion = torch_pose

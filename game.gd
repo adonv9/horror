@@ -39,11 +39,14 @@ var sheltered := true
 var story := preload("res://story.gd").new()
 var knife_delay := 0.0
 var last_footstep := 0
+var pause_menu := preload("res://pause_menu.gd").new()
+var attack_requested := false
 var interaction_requested := false
 
 
 func _ready() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X
+	add_child(pause_menu)
 	add_child(station)
 	player.position = station.at(station.locations.S)
 	player.rotation.y = -PI / 2.0
@@ -278,13 +281,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			locker.dragging = true
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if mode == "pause":
-			set_mode("play")
-		elif mode == "play":
+		if mode == "play":
 			if player.pocket.raised:
 				use_item()
 			else:
-				interaction_requested = true
+				attack_requested = true
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.physical_keycode == KEY_ENTER:
@@ -296,8 +297,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.physical_keycode == KEY_ESCAPE and mode == "play" and player.pocket.raised:
 		toggle_pocket()
 		return
-	if event.physical_keycode == KEY_ESCAPE and mode in ["play", "pause"]:
-		set_mode("pause" if mode == "play" else "play")
+	if event.physical_keycode == KEY_ESCAPE and mode == "play":
+		pause_menu.open()
+		return
 	if mode != "play":
 		return
 	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2,KEY_3]:
@@ -306,8 +308,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F:
 			player.torch_on = not player.torch_on
 			player.loadout.play_sound(preload("res://assets/equipment-click.ogg"),-16,1.3 if player.torch_on else 1.1)
-		KEY_E:
+		KEY_TAB, KEY_I:
 			toggle_pocket()
+		KEY_E:
+			if not player.pocket.raised:
+				interaction_requested = true
 		KEY_R:
 			if player.loadout.selected == Player.Loadout.PISTOL and not player.pocket.raised:
 				player.loadout.reload()
@@ -389,7 +394,7 @@ func recharge() -> void:
 	pickup_sound.play()
 
 func can_charge() -> bool:
-	return player.battery < Player.FULL_CHARGE-.5 and player.spares > 0
+	return player.torch_equipped() and player.battery < Player.FULL_CHARGE-.5 and player.spares > 0
 
 func prompt() -> String:
 	if player.pocket.raised:
@@ -401,36 +406,37 @@ func prompt() -> String:
 		return "[Hold LMB]  Drag %s to %s" % ["right" if right else "left","open" if opening else "close"]
 	if station.stage == 1:
 		if not has_card and aiming_at(station.markers.K):
-			return "[LMB]  Take maintenance pass"
+			return "[E]  Take maintenance pass"
 		if has_card and not powered and aiming_at(station.markers.B):
-			return "[LMB]  Reset breaker"
+			return "[E]  Reset breaker"
 	if station.stage == 3:
 		var line: String = station.prompt(self)
 		if line:
 			return line
 	for id in station.notes:
 		if aiming_at(station.notes[id]):
-			return "[LMB]  Read note"
+			return "[E]  Read note"
 	if powered and not gate_open and aiming_at(station.markers.X):
-		return "[LMB]  Open gate"
+		return "[E]  Open gate"
 	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
-		return "[LMB]  Take pistol"
+		return "[E]  Take pistol"
 	for pack in station.ammo_pickups:
 		if pack.visible and aiming_at(pack):
-			return "[LMB]  Take ammunition"
+			return "[E]  Take ammunition"
 	for kit in station.medkits:
 		if kit.visible and aiming_at(kit):
-			return "[LMB]  Take medkit" if player.medkits < Player.Pocket.MED_SLOTS else "No room for another medkit"
+			return "[E]  Take medkit" if player.medkits < Player.Pocket.MED_SLOTS else "No room for another medkit"
 	if player.spares < Player.Pocket.SPARE_SLOTS:
 		for pack in station.batteries:
 			if pack.visible and aiming_at(pack):
-				return "[LMB]  Take battery"
+				return "[E]  Take battery"
 	if dressing_left > 0:
 		return "Dressing wound"
 	if health <= 2 and can_heal():
 		return "[H]  Use medkit"
-	if can_charge() and (player.loadout.selected == Player.Loadout.PHONE or player.battery < Player.FULL_CHARGE*.15):
-		return "[B]  Fit spare battery" if player.loadout.selected == Player.Loadout.PISTOL else "[R]  Fit spare battery"
+	if can_charge(): return "[R]  Fit spare battery"
+	if player.spares > 0 and player.battery < Player.FULL_CHARGE*.15 and not player.loadout.swapping:
+		return "[3]  Equip flashlight to replace battery"
 	if player.torch_on and player.battery <= 0:
 		return "Battery dead"
 	return ""
@@ -445,6 +451,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode != "play":
 		return
+	if station.pistol_pickup and station.pistol_pickup.visible:
+		# Only hide the model. The marker stays available for interaction tests.
+		var gun := station.pistol_pickup.get_child(0) as Node3D
+		var eye := player.camera.global_position
+		var sight := PhysicsRayQueryParameters3D.create(eye,gun.global_position,5)
+		gun.visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
 	if sheltered and player.position.x > 1.76:
 		sheltered = false
 		spawn_station_creatures()
@@ -461,10 +473,14 @@ func _physics_process(delta: float) -> void:
 			strike(1)
 	if interaction_requested:
 		interaction_requested = false
-		if not player.pocket.raised and not interact():
-			attack()
+		if not player.pocket.raised:
+			interact()
 		if mode != "play":
 			return
+	if attack_requested:
+		attack_requested = false
+		if not player.pocket.raised:
+			attack()
 	hint.text = prompt()
 	if gate_open and station.stage < 3 and player.position.z < station.at(station.locations.X).z - 1.8:
 		set_mode("transition")
@@ -539,10 +555,10 @@ func update_score(pursued: bool, finale: bool, delta: float) -> void:
 		chase.volume_db = -39.
 		chase.play()
 	var playing_score := finale or pursued
-	var target := -9. if pursued else -48.
+	var target := -14. if pursued else -48.
 	if finale:
 		# Lead with the sting, then clear space for Wire and the four voices.
-		target = -12. if chase.get_playback_position() < .75 else -44.
+		target = -17. if chase.get_playback_position() < .75 else -44.
 	chase.volume_db = move_toward(chase.volume_db,target,delta*(61. if playing_score else 20.))
 	if not playing_score and chase.volume_db <= -47.:
 		chase.stop()
@@ -550,6 +566,7 @@ func update_score(pursued: bool, finale: bool, delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	var charge := player.battery / Player.FULL_CHARGE
+	player.pocket.torch_equipped = player.torch_equipped()
 	player.pocket.sync(charge, player.spares, has_card, player.torch.visible)
 	player.pocket.sync_medkits(player.medkits, health < FULL_HEALTH)
 	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.rounds, player.loadout.reserve)
@@ -568,7 +585,7 @@ func interact() -> bool:
 		station.restore_power()
 		wake_creature(1)
 		# Something got off the train at the other end.
-		spawn_creature(Vector2i(4, 16), [Vector2i(4, 16), Vector2i(13, 16), Vector2i(13, 15), Vector2i(4, 15)], Stalker.TALL, PI * .5)
+		spawn_creature(Vector2i(4, 16), [Vector2i(4, 16), Vector2i(13, 16), Vector2i(13, 15), Vector2i(4, 15)], Stalker.CRAWLER, PI * .5)
 		creatures[-1].ground = func(cell: Vector2i) -> bool: return cell.y >= 15
 		creatures[-1].active = true
 		creatures[-1].show()
@@ -618,13 +635,15 @@ func interact() -> bool:
 func attack() -> void:
 	var damage := player.loadout.attack()
 	if damage == 1:
-		knife_delay = .145
+		knife_delay = player.loadout.contact_time
 	elif damage > 1:
 		strike(damage)
 
 func strike(damage: int) -> void:
 	var eye := player.camera.global_position
 	var forward := -player.camera.global_basis.z
+	if damage > 1:
+		forward = player.loadout.pistol.aim_direction(player.camera)
 	var reach := 2.05 if damage == 1 else 24.0
 	var radius := 0.62 if damage == 1 else 0.39
 	var target: Stalker
@@ -747,18 +766,21 @@ func set_mode(value: String) -> void:
 	station.dressing.pause_effects(mode != "play")
 	wounds.pulse.stream_paused = mode != "play"
 	player.enabled = mode == "play"
+	for sound in player.loadout.pistol.sources:
+		sound.stream_paused = not player.enabled
 	underscore.stream_paused = mode != "play"
 	chase.stream_paused = mode != "play"
 	if mode in ["dead","won","transition"]:
 		underscore.stop()
 		chase.stop()
-	for tween in [player.loadout.motion,player.loadout.fetch,player.loadout.blade_motion]:
+	for tween in [player.loadout.motion,player.loadout.blade_motion]:
 		if tween and tween.is_valid():
 			if player.enabled:
 				tween.play()
 			else:
 				tween.pause()
 	interaction_requested = false
+	attack_requested = false
 	if player.enabled and not ambience.playing:
 		ambience.play()
 	if mode in ["dead", "won"]:

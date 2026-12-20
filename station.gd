@@ -133,11 +133,7 @@ func add_station_objectives() -> void:
 	make_sign("EQUIPMENT LOCKER", at(PISTOL_CELL) + Vector3(0, 2.36, 1.43), PI, Color("#b8af98"))
 	pistol_pickup = add_supply_stand(PISTOL_CELL, Color("#9bafbc"))
 	# The same gun the player ends up holding.
-	var pistol := (load("res://assets/real/service_pistol/service_pistol.gltf") as PackedScene).instantiate() as Node3D
-	weather(pistol, Color("#b0aca4"), .5, 1)
-	strip_pistol(pistol)
-	pistol.position.y = 0.035
-	pistol.rotation = Vector3(0, PI * 0.19, PI * 0.5)
+	var pistol := preload("res://pistol_prop.gd").make(false)
 	pistol_pickup.add_child(pistol)
 	for cell: Vector2i in AMMO_CELLS:
 		var pickup := add_supply_stand(cell, Color("#a69d6e"))
@@ -393,8 +389,8 @@ func break_near(spot: Vector3) -> void:
 		lamp.relay.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		lamp.relay.attenuation_filter_db = 0
 		lamp.relay.max_distance = 0
-		lamp.relay.max_db = 5
-		lamp.relay.volume_db = 4
+		lamp.relay.max_db = -7
+		lamp.relay.volume_db = -8
 		lamp.relay.pitch_scale = randf_range(.94,1.07)
 		lamp.relay.play()
 		var bits := CPUParticles3D.new()
@@ -755,14 +751,7 @@ static func weather(prop: Node3D, tint: Color, metal: float, layer := 2) -> void
 			mesh.set_surface_override_material(i, surface)
 
 
-# The source scene lays out spare parts beside the assembled pistol.
-static func strip_pistol(prop: Node3D) -> void:
-	for part: Node3D in prop.find_children("service_pistol*", "Node3D", true, false):
-		if part.name.ends_with("_b") or "magazine" in part.name or "bullet" in part.name:
-			part.hide()
-
-
-# Two taped D cells, standing along Y.
+# Two taped battery cells.
 static func cells() -> Node3D:
 	var pack := Node3D.new()
 	for side in [-1, 1]:
@@ -1019,6 +1008,8 @@ func glass_fragments(pose: Transform3D, half: Vector3, point: Vector3) -> void:
 	sound.position = point
 	sound.stream = preload("res://assets/real/sound/glass.wav")
 	sound.unit_size = 6
+	sound.volume_db = -8
+	sound.max_db = -6
 	sound.pitch_scale = randf_range(.89,1.15)
 	sound.finished.connect(sound.queue_free)
 	sound.play()

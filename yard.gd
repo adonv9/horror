@@ -168,7 +168,7 @@ func build(at: Vector3) -> void:
 		cry.stream = Doll.Stalker.SHRIEKS[i%3]
 		cry.pitch_scale = .87+i*.09
 		cry.unit_size = 5
-		cry.max_db = -4
+		cry.max_db = -11
 		other.add_child(cry)
 		cries.append(cry)
 

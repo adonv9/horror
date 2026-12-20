@@ -9,10 +9,11 @@ var dim := glow(Color("#14201a"))
 var low := glow(Color("#d8853a"))
 var lens := glow(Color("#f3ead0"))
 var lens_mesh: MeshInstance3D
+var body: Node3D
 
 
 func _ready() -> void:
-	var body := (preload("res://assets/real/small_plastic_torch/small_plastic_torch.gltf") as PackedScene).instantiate() as Node3D
+	body = (preload("res://assets/real/small_plastic_torch/small_plastic_torch.gltf") as PackedScene).instantiate() as Node3D
 	body.rotation = Vector3(-PI * .5, 0, 0)
 	var turn := Node3D.new()
 	turn.rotation.y = PI
@@ -48,3 +49,26 @@ func glow(color: Color) -> StandardMaterial3D:
 	var surface := Station.material(color)
 	surface.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return surface
+
+# Swing the loose lanyard back about its eyelet for the two-item pose.
+# Keep the original pickup mesh untouched.
+func trail_loop() -> void:
+	for m: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
+		var local := global_transform.affine_inverse()*m.global_transform
+		var mesh := ArrayMesh.new()
+		for j in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(j)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var pivot := Vector3(-.024,-.074,0)
+			var turn := Basis(Vector3.RIGHT,PI)
+			for i in v.size():
+				var p := local*v[i]
+				if p.x<-.021 and p.y>-.074 and p.y<.012:
+					v[i] = local.affine_inverse()*(pivot+turn*(p-pivot))
+					normals[i] = local.basis.inverse()*turn*local.basis*normals[i]
+			a[Mesh.ARRAY_VERTEX] = v
+			a[Mesh.ARRAY_NORMAL] = normals
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+			mesh.surface_set_material(j,m.mesh.surface_get_material(j))
+		m.mesh = mesh

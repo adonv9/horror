@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 # F1 opens it. Only added in test runs, never in a released build.
-const PLACES := [["Start", "start"], ["Platform", "platform"], ["Street", "street"], ["Police station", "police"], ["Grocery", "grocery"], ["Back yard door", "yard"]]
+const PLACES := [["Start", "start"], ["Platform", "platform"], ["Street", "street"], ["Police station", "police"], ["Grocery", "grocery"], ["Back yard door", "yard"], ["Animation Room", "studio"]]
 const MONSTERS := ["Watcher", "Crawler", "Doll", "Baby", "Tall one"]
 
 # Kept when a jump reloads the scene.
@@ -13,6 +13,19 @@ var back := ColorRect.new()
 var readout := Label.new()
 var before := "play"
 var quiet: Array = []
+const Gear := preload("res://loadout.gd")
+const Cransh := preload("res://pistol_gallery.gd")
+var gallery := Cransh.new()
+var menu := HBoxContainer.new()
+var gallery_button: Button
+var playlist: Array[int] = []
+var pose_buttons: Array[Button] = []
+var lab := HBoxContainer.new()
+var lab_button: Button
+var choices: Array[Button] = []
+var review := false
+var knife_review := false
+var knife_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -48,6 +61,58 @@ func _ready() -> void:
 	button(lists[1], "Turn on the power", face).pressed.connect(power)
 	for i in MONSTERS.size():
 		button(lists[2], MONSTERS[i], face).pressed.connect(spawn.bind(i))
+	for i in Gear.THRUSTS.size():
+		var b := button(lists[2],"Knife "+str(i+1)+"  "+Gear.THRUSTS[i],face)
+		b.pressed.connect(try_knife.bind(i))
+		knife_buttons.append(b)
+	game.player.camera.add_child(gallery)
+	gallery_button = button(lists[1], "Imported clips  >", face)
+	gallery_button.pressed.connect(browse)
+	menu.position = columns.position
+	menu.add_theme_constant_override("separation", 20)
+	back.add_child(menu)
+	menu.hide()
+	for caption in ["RELOADS", "CRANSH", "HOLD"]:
+		var group := VBoxContainer.new()
+		group.custom_minimum_size.x = 205
+		menu.add_child(group)
+		var heading := Label.new()
+		heading.text = caption
+		heading.add_theme_font_override("font", face)
+		group.add_child(heading)
+	for i in gallery.CLIPS.size():
+		var column := 0 if i<2 else 1
+		button(menu.get_child(column), "%02d  %s" % [i+1,gallery.NAMES[i]],face).pressed.connect(watch.bind(i))
+	for i in gallery.POSES.size():
+		var b := button(menu.get_child(2),gallery.POSES[i],face)
+		b.toggle_mode = true
+		b.pressed.connect(pick_hold.bind(i))
+		pose_buttons.append(b)
+	mark_hold()
+	button(menu.get_child(0), "Play Cransh",face).pressed.connect(play_cransh)
+	button(menu.get_child(0), "<  Back",face).pressed.connect(show_lab.bind(false))
+	lab_button = button(lists[0], "Pistol tests  >", face)
+	lab_button.pressed.connect(show_lab.bind(true))
+	lab.position = columns.position
+	lab.add_theme_constant_override("separation", 20)
+	back.add_child(lab)
+	for title in ["RELOAD", "SOUND", "PREVIEW"]:
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 205
+		lab.add_child(col)
+		var heading := Label.new()
+		heading.text = title
+		heading.add_theme_font_override("font",face)
+		col.add_child(heading)
+	var labels := ["Auto", "Full", "Quick", "1   Short", "2   Sharp", "3   Deep", "Camera shake"]
+	for i in labels.size():
+		var b := button(lab.get_child(i/3), labels[i], face)
+		b.toggle_mode = true
+		b.pressed.connect(choose.bind(i))
+		choices.append(b)
+	button(lab.get_child(2),"Play reload",face).pressed.connect(preview)
+	button(lab.get_child(2),"<  Admin",face).pressed.connect(show_lab.bind(false))
+	lab.hide()
 	var note := Label.new()
 	note.text = "F1 closes"
 	note.add_theme_font_override("font", face)
@@ -90,6 +155,11 @@ func flip(pressed: bool, what: String, box: Button, words: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if gallery.which >= 0:
+		if event.physical_keycode in [KEY_F1,KEY_ESCAPE]:
+			browse()
+		get_viewport().set_input_as_handled()
+		return
 	if event.physical_keycode == KEY_F1 or (back.visible and event.physical_keycode == KEY_ESCAPE):
 		if back.visible:
 			close()
@@ -100,7 +170,89 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func play_cransh() -> void:
+	playlist.assign([3,4,0,1])
+	watch(2)
+
+
+func browse() -> void:
+	playlist.clear()
+	if gallery.which >= 0:
+		gallery.finish()
+	back.show()
+	back.get_child(0).hide()
+	lab.hide()
+	menu.show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func mark_hold() -> void:
+	for i in pose_buttons.size():
+		pose_buttons[i].set_pressed_no_signal(i==gallery.pose)
+		pose_buttons[i].modulate = Color("#82e9c2") if i==gallery.pose else Color.WHITE
+
+
+func pick_hold(i: int) -> void:
+	gallery.pose = i
+	game.player.loadout.pistol.pose = i
+	mark_hold()
+	watch(2)
+
+
+func watch(i: int) -> void:
+	back.hide()
+	gallery.start(i,game.player.loadout)
+
+
+func show_lab(active: bool) -> void:
+	menu.hide()
+	back.get_child(0).visible = not active
+	lab.visible = active
+	for i in choices.size():
+		choices[i].set_pressed_no_signal(i == Gear.style or i == Cransh.sound_set+3 or (i == 6 and Gear.shake_enabled))
+		choices[i].modulate = Color("#82e9c2") if choices[i].button_pressed else Color.WHITE
+
+
+func choose(i: int) -> void:
+	if i < 3:
+		Gear.style = i
+	elif i < 6:
+		Cransh.sound_set = i-3
+		if not gallery.actor: gallery.build()
+		gallery.actor.hide()
+		gallery.cue(8+Cransh.sound_set)
+	else:
+		Gear.shake_enabled = not Gear.shake_enabled
+	show_lab(true)
+
+
+func preview() -> void:
+	var l = game.player.loadout
+	l.cancel_reload()
+	l.select(Gear.PISTOL)
+	l.rounds = 0
+	l.reserve = 60
+	review = true
+	close()
+
+
+func try_knife(index: int) -> void:
+	Gear.thrust_style = index
+	var kit = game.player.loadout
+	kit.cancel_reload()
+	kit.select(Gear.KNIFE)
+	review = false
+	knife_review = true
+	close()
+
+
 func open() -> void:
+	lab_button.visible = game.station.stage == 2 and game.mode == "play"
+	gallery_button.visible = lab_button.visible
+	for i in knife_buttons.size():
+		knife_buttons[i].visible = lab_button.visible
+		knife_buttons[i].modulate = Color("#82e9c2") if i==Gear.thrust_style else Color.WHITE
+	show_lab(lab_button.visible and lab.visible)
 	before = game.mode
 	back.show()
 	if before == "play":
@@ -126,8 +278,10 @@ func settle() -> void:
 
 
 func jump(place: String) -> void:
+	review = false
+	show_lab(false)
 	back.hide()
-	var above: bool = place in ["street", "police", "grocery", "yard"]
+	var above: bool = place in ["studio", "street", "police", "grocery", "yard"]
 	# Going back down, or coming back to life, needs a fresh level.
 	if place == "start" or game.mode in ["dead", "won"] or (not above and game.station.stage != 1):
 		var top := get_tree().root
@@ -144,6 +298,11 @@ func go(place: String) -> void:
 	if game.mode in ["pause", "read"]:
 		game.story.close_note()
 		game.set_mode("play")
+	if place == "studio":
+		game.change_level(preload("res://animation_room.gd").new())
+		stand(game.station.at(game.station.locations.S), 0.0)
+		give()
+		return
 	if place == "platform":
 		stand(game.station.at(Vector2i(9, 15)), -PI * .5)
 		return
@@ -213,10 +372,25 @@ func spawn(kind: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	if gallery.which >= 0 and gallery.tick(_delta):
+		if playlist.is_empty():
+			browse()
+		else:
+			gallery.finish()
+			watch(playlist.pop_front())
+	if knife_review and game.mode == "play" and not game.player.loadout.swapping:
+		knife_review = false
+		if game.player.loadout.selected == Gear.KNIFE:
+			game.player.loadout.slash()
+	if review and game.mode == "play" and not game.player.loadout.swapping:
+		review = false
+		game.player.loadout.reload()
 	if on.safe:
 		game.immunity = 9999.0
 	if game.player.flying != on.fly:
 		game.player.flying = on.fly
+		if not on.fly:
+			land_after_flight()
 	if on.calm:
 		for creature in game.creatures:
 			if creature.visible:
@@ -234,3 +408,27 @@ func _process(_delta: float) -> void:
 	readout.visible = on.speed
 	if on.speed:
 		readout.text = "%d fps   cell %s" % [Engine.get_frames_per_second(), game.station.cell_at(game.player.position)]
+
+# Only F1 flight may finish above a ceiling or inside a wall.
+func land_after_flight() -> void:
+	var p: CharacterBody3D = game.player
+	var collider := p.get_child(0) as CollisionShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = collider.shape
+	query.collision_mask = p.collision_mask
+	var origin: Vector2i = game.station.cell_at(p.position)
+	for radius in range(5):
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				if maxi(absi(x),absi(z)) != radius:
+					continue
+				var cell := origin + Vector2i(x,z)
+				if not game.station.walkable(cell):
+					continue
+				var point: Vector3 = game.station.at(cell)
+				for candidate: Vector3 in [Vector3(p.position.x,0,p.position.z),point] if radius==0 else [point]:
+					query.transform = Transform3D(Basis.IDENTITY,candidate+collider.position+Vector3.UP*.04)
+					if p.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+						p.position = candidate
+						p.velocity = Vector3.ZERO
+						return
