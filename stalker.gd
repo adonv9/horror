@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Sound := preload("res://soundtrack.gd")
+const BELLOW := preload("res://assets/walker_bellow.res")
 const HOWLS := [preload("res://assets/howl0.ogg"),preload("res://assets/howl1.ogg"),preload("res://assets/howl2.ogg")]
 var street_doll := false
 var callout := AudioStreamPlayer3D.new()
@@ -159,7 +160,7 @@ func _ready() -> void:
 		contact.max_distance = 40 if huge else 19
 		if variant == 0:
 			add_child(callout)
-			callout.stream = HOWLS[Sound.WALKER]
+			callout.stream = BELLOW
 			callout.unit_size = 12
 			callout.max_distance = 55
 			callout.max_db = -8
@@ -212,7 +213,7 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 	if variant == TALL and not chasing:
 		murmur -= delta
 		if murmur <= 0 and not voice.playing:
-			scream(.59)
+			scream(.82,BELLOW)
 			murmur = randf_range(6.,9.)
 	if variant == BABY:
 		voice.position.y = .9
@@ -229,8 +230,8 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 		if stride > [1.56,1.56,1.04,.62,.95][variant]:
 			stride = 0
 			if distance < contact.max_distance and stagger <= 0:
-				contact.pitch_scale = randf_range(.79,1.08) if dust else (randf_range(1.15,1.45) if variant == BABY else (randf_range(.40,.50) if variant == TALL else randf_range(.61,.82)))
-				contact.stream = (GRIT if dust else WET).pick_random()
+				contact.pitch_scale = randf_range(.79,1.08) if dust else (randf_range(1.15,1.45) if variant == BABY else (randf_range(.72,.83) if variant == TALL else randf_range(.61,.82)))
+				contact.stream = (GRIT if dust or variant in [0,TALL] else WET).pick_random()
 				contact.play()
 	if dust:
 		voice.volume_db = lerpf(-6.,-14.,smoothstep(1.7,11.0,distance))
@@ -325,31 +326,24 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 		if variant == CEILING_ZOMBIE:
 			patrol_ceiling(player, delta)
 		return
-	if variant == BABY and shy:
-		keep_away(player, delta)
-		return
 	var current := station.cell_at(position)
 	var target := station.cell_at(player.position)
 	var distance := position.distance_to(player.position)
-	var visible_to_monster: bool = not player.concealed and distance < (26.0 if variant == TALL else 15.0) and sees(player.position)
-	var hears_sprint: bool = not player.concealed and player.sprinting and distance < 10.0 and (current - target).length() < 3.2
+	var visible_to_monster: bool = not player.concealed and distance < (42.0 if player.sprinting else 30.0) and (sees(player.position) or seen_by(player))
+	var hears_sprint: bool = not player.concealed and player.sprinting and distance < 14.0
+	if variant == BABY and shy:
+		if not (visible_to_monster or hears_sprint or chase_time>0.):
+			keep_away(player, delta)
+			return
+		shy = false
 	var was_chasing := chasing
 	attack_delay = maxf(0.0, attack_delay - delta)
 	scream_delay -= delta
 	if visible_to_monster or hears_sprint:
 		last_known = target
-		if chasing:
-			chase_time = 5.2
-		else:
-			var detects_light: bool = player.torch.visible and visible_to_monster
-			suspicion += delta * (2.65 if detects_light or distance < 5.2 else 1.40)
-	else:
-		suspicion = maxf(0.0, suspicion - delta)
-		chase_time = maxf(0.0, chase_time - delta)
-
-	if suspicion >= 1.0:
 		chase_time = 5.2
-		suspicion = 0.0
+	else:
+		chase_time = maxf(0.0, chase_time - delta)
 	chasing = chase_time > 0.0
 	chase_elapsed = chase_elapsed + delta if chasing else 0.0
 	# She climbs again when she loses you, but only where the ceiling leads on.
@@ -367,10 +361,10 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 			callout.pitch_scale = randf_range(.85,1.01)
 			callout.play()
 		else:
-			scream([1.06,.88,1.06,1.12,.58][variant])
+			scream(.8,BELLOW) if variant==TALL else scream([1.06,.88,1.06,1.12][variant])
 		scream_delay = [3.5,4.9,3.8,3.8,6.0][variant]
 
-	if position.distance_to(station.at(waypoint)) < 0.20:
+	if (chasing and not was_chasing) or position.distance_to(station.at(waypoint)) < 0.20:
 		if current == route[patrol_index]:
 			patrol_index = (patrol_index + 1) % route.size()
 		var destination := last_known if chasing else route[patrol_index]
@@ -528,7 +522,7 @@ func land_blow(player:CharacterBody3D) -> void:
 	player.take_hit.emit()
 	player.blow = 1
 	if not voice.playing:
-		scream(randf_range(.88,1.0), STRIKE[variant])
+		scream(randf_range(.88,1.0), BELLOW if variant in [0,TALL] else STRIKE[variant])
 
 
 func patrol_ceiling(player: CharacterBody3D, delta: float) -> void:
@@ -539,24 +533,20 @@ func patrol_ceiling(player: CharacterBody3D, delta: float) -> void:
 
 	var player_offset := player.position - position
 	var distance := player_offset.length()
-	var facing := global_basis.z.dot(player_offset.normalized())
-	var in_view: bool = not player.concealed and distance < 10.5 and (chasing or facing > 0.35 or distance < 2.25)
+	var was_chasing := chasing
+	var in_view: bool = not player.concealed and distance < (42.0 if player.sprinting else 30.0)
 	var eye := global_position + Vector3.UP * 2.46 + global_basis.z * 0.35
 	var ray := PhysicsRayQueryParameters3D.create(eye, player.camera.global_position, 1)
-	var can_see := in_view and get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var can_see := in_view and (get_world_3d().direct_space_state.intersect_ray(ray).is_empty() or seen_by(player))
 	var target := station.cell_at(player.position)
-	if can_see:
+	if can_see or (in_view and player.sprinting and distance < 14.) or (not chasing and chase_time>0.):
 		last_known = target
 		chase_time = 5.2
 		if not chasing:
-			suspicion += delta
-			if suspicion >= 0.32:
-				suspicion = 0.0
-				chasing = true
-				voice.position.y = 2.33
-				scream(0.94)
+			chasing = true
+			voice.position.y = 2.33
+			scream(0.94)
 	else:
-		suspicion = maxf(0.0, suspicion - delta * 2.0)
 		chase_time = maxf(0.0, chase_time - delta)
 		if chase_time <= 0.0:
 			chasing = false
@@ -567,7 +557,7 @@ func patrol_ceiling(player: CharacterBody3D, delta: float) -> void:
 		return
 
 	var current := station.cell_at(position)
-	if position.distance_to(station.at(waypoint)) < 0.20:
+	if (chasing and not was_chasing) or position.distance_to(station.at(waypoint)) < 0.20:
 		if current == route[patrol_index]:
 			patrol_index = (patrol_index + 1) % route.size()
 		var destination := last_known if chasing else route[patrol_index]
@@ -643,25 +633,26 @@ func take_damage(amount: int) -> void:
 		impact.play()
 	if variant == TALL:
 		if not voice.playing:
-			scream(.56)
+			scream(.86,BELLOW)
 		return
 	health -= amount
-	if reaction:
+	# Bullet hits keep the current run and attack, including any pending blow.
+	if amount == 1 and reaction:
 		reaction.recoil()
-	# A knife does not slow the tall one down.
-	if amount > 1 or (poise <= 0.0 and variant != TALL):
+	if amount == 1 and poise <= 0.0:
 		windup = 0.0
-		stagger = .14 if variant == TALL else (.38 if variant == 0 else .30)
+		stagger = .38 if variant == 0 else .30
 		if animation and animation.has_animation("hurt_l"):
 			# This rig has its own hurt clips, so leave out the added flinch.
 			if reaction:
 				reaction.flinch = -1.0
 			animation.play(["hurt_l","hurt_r","hurt_head"].pick_random(), .05)
 			animation.speed_scale = 1.9
-		if amount == 1:
-			poise = .50 if variant == 0 else KNIFE_POISE
+		poise = .50 if variant == 0 else KNIFE_POISE
 	if health > 0:
 		scream(randf_range(.92,1.08), DOLL_HURT.pick_random() if variant == CEILING_ZOMBIE else HURT[variant])
+		if amount > 1:
+			return
 		var recoil := create_tween()
 		recoil.tween_property(shell,"rotation:z",.24 if health%2 else -.24,.065)
 		recoil.tween_property(shell,"rotation:z",0.0,.16)

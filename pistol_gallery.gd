@@ -13,7 +13,8 @@ const SFX := [
 const DB := [-10,-12,-8,-9,-23,-13,-15,-16,-7,-7,-8]
 const Effects := preload("res://pistol_fx.gd")
 var fx: Effects
-const AIM_DIP := .08
+# Match the Cransh sight height at full zoom (54° world vs 77° hand lens).
+const AIM_DIP := .0352
 var sights := 0.
 var last_frame: Transform3D
 var casings: Array[float] = []
@@ -33,6 +34,12 @@ static func placement(index: int) -> Transform3D:
 	return Transform3D(Basis.from_euler(angles[index])*Basis(Vector3.UP,PI), offsets[index])
 
 var actor: Node3D
+var sleeves: Skeleton3D
+var shoulder: int
+var elbow: int
+var saved_arm: Transform3D
+var saved_elbow: Transform3D
+var sleeve_adjusted := false
 var player: AnimationPlayer
 var which := -1
 var elapsed := 0.
@@ -46,6 +53,9 @@ var equipment: Node3D
 func build() -> void:
 	actor = preload("res://talon.scn").instantiate()
 	add_child(actor)
+	sleeves = actor.get_node("Armature/Skeleton3D")
+	shoulder = sleeves.find_bone("R_arm")
+	elbow = sleeves.find_bone("R_elbow")
 	gun = actor.get_node("Talon")
 	magazine = gun.get_node("clip")
 	player = actor.get_node("AnimationPlayer")
@@ -111,14 +121,32 @@ func inspect() -> void:
 
 
 func align_hands() -> void:
+	if sleeve_adjusted:
+		sleeves.set_bone_pose(shoulder,saved_arm)
+		sleeves.set_bone_pose(elbow,saved_elbow)
+		sleeve_adjusted = false
 	var phase := clampf(elapsed/length,0.,1.)
 	if which not in [2,3] or elapsed == 0.:
 		player.seek(minf(phase,1.-phase)*length if checking else phase*length,true)
 	var hip := placement(pose)
 	if which in [0,1]:
 		hip.origin += Vector3(-.055,.084,0)*smoothstep(0.,.26,phase)*(1.-smoothstep(.75,1.,phase))
-	var aimed := Transform3D(Basis(Vector3.RIGHT,-AIM_DIP),Vector3.ZERO)*Transform3D(Basis(Vector3.UP,PI),Vector3(0,-.102,-.49))
+	var aimed := Transform3D(Basis(Vector3.RIGHT,-AIM_DIP),Vector3.ZERO)*Transform3D(Basis(Vector3.UP,PI),Vector3(0,-.102,-.55))
 	actor.transform = hip.interpolate_with(aimed,sights)
+	if sights > 0.:
+		# Swing only the upper sleeve down behind the camera. Preserve the
+		# animated elbow transform so the wrist, grip and sights stay fixed.
+		saved_arm = sleeves.get_bone_pose(shoulder)
+		saved_elbow = sleeves.get_bone_pose(elbow)
+		sleeve_adjusted = true
+		var joint := sleeves.get_bone_global_pose(elbow)
+		var upper := sleeves.get_bone_global_pose(shoulder)
+		var axis := sleeves.transform.basis.orthonormalized().inverse()*Vector3.RIGHT
+		var rotation := Basis(axis,-.56*sights)
+		upper.origin = joint.origin+rotation*(upper.origin-joint.origin)
+		upper.basis = rotation*upper.basis
+		sleeves.set_bone_global_pose(shoulder,upper)
+		sleeves.set_bone_global_pose(elbow,joint)
 	# Convert the animated gun root from centimetres and local Y-forward.
 	last_frame = actor.transform*gun.transform.orthonormalized()*Transform3D(Basis(Vector3.RIGHT,-PI/2),Vector3.ZERO)
 

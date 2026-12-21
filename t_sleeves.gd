@@ -20,5 +20,20 @@ func _initialize() -> void:
 					if not wrist.is_finite() or not elbow.is_finite() or reach<.15 or reach>.55 or wrist.origin.z>-.04:
 						failures += 1
 					samples += 1
+	# In ADS the shoulder must stay below the camera, without moving the wrist.
+	lab.pose = 2
+	lab.play_clip(2)
+	var rig := lab.sleeves
+	var wrist_id := rig.find_bone("R_wrist")
+	var idle := rig.get_bone_global_pose(wrist_id)
+	for cycle in 3:
+		lab.sights = 1.
+		lab.align_hands()
+		var shoulder := rig.global_transform*rig.get_bone_global_pose(lab.shoulder)
+		if shoulder.origin.y>-.1 or not rig.get_bone_global_pose(wrist_id).is_equal_approx(idle):
+			failures += 1
+		lab.sights = 0.
+		lab.align_hands()
+		samples += 1
 	print("Sleeve samples ",samples," failures ",failures)
 	quit(int(failures>0))

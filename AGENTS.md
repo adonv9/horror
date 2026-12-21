@@ -60,11 +60,13 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
+- Gunshots keep the chase and attack running. Knife stagger is separate. Test with t_charge.gd. Deagle ADS rotates the upper sleeve around the elbow to clear the camera.
+- Hip-fire crosshair hides throughout ADS. Deagle (Talon) uses .0352 radians and Cransh .055 to match sight height at full zoom. t_dual.gd checks both projections.
 - Stage 2 uses larch_hill.scn from Blender. Match the three approaches and 1.42 m plaza in town.gd when editing the mesh. The station exit is (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
 - Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect. Pistol audio uses CC0 dry fire and reloads, plus original brass drops.
-- The yard chase continues into the nested PlatformSix project in desktop source runs. Test it separately with --path PlatformSix -s t_route.gd. The exported build still needs a packaged transition.
-- F toggles the beam independently. B or a spare in the inventory fits a battery. Only knife and pistol are selectable. Run t_torch.gd. At zero charge the beam goes dark.
-- DJMaesen Talon pistol and original arms in talon.scn (CC BY 4.0). Full, Quick, Fire, Idle and Inspect are baked from the FBX. The check reverses the end of Quick. Pickup, inventory and F1 use Talon. Run t_mag.gd, t_clips.gd, t_insertion.gd and t_sleeves.gd.
+- The armory chase ends in the maintenance vent. E climbs and W crawls. PlatformSix remains separate. Test t_armory.gd with and without -- early, -- touch and -- locker. Use t_armory_pics.gd for previews. F1 yard starts with a knife. Drag normal locker doors with LMB to hide. One doll follows up the ladder but cannot enter the duct.
+- F toggles the beam independently. B or a spare in the inventory fits a battery. 1 knife, 2 Talon, 3 Cransh. Each pistol has its own loaded magazine and shares reserve ammunition. Run t_torch.gd. At zero charge the beam goes dark.
+- DJMaesen Talon pistol and original arms in talon.scn (CC BY 4.0). Full, Quick, Fire, Idle and Inspect are baked from the FBX. The check reverses the end of Quick. The second stand holds Cransh. shared_gloves.gd maps the Talon mesh to the Cransh skeleton. Test both pickups with t_dual.gd. Run t_mag.gd, t_clips.gd, t_insertion.gd and t_sleeves.gd.
 - In Animation Room, F1 > Pistol tests offers Auto, Full and Quick reloads with 3 shot mixes. t_mag.gd exercises previews and ammo.
 - F1 > Animation Room loads a neutral 16 x 22.4 m test space with gear. Jump again to clear creatures and refill.
 - Grip update. E handles world interactions. Tab or I opens inventory. Esc during gameplay opens pause_menu.gd with persisted master volume. The breaker adds a ground crawler. F1 flight lands on clear floor.
@@ -74,7 +76,7 @@ Tests. The first group needs no window and can run side by side:
 - Loading bay update. Undertow for exploration, Wire for release and the escape, Slow Dread on the rush. Metal Pulse and Fast Pursuit alternate randomly on walkers. Default steps B, walker A, doll B.
 - The two overhead patrols are now ground crawlers. Guarded side lanes branch from the escape route.
 - Night update on bb87ed5. Hold right mouse to aim, R to reload a held pistol, B to fit a battery. `soundtrack.gd` selects footsteps A–D and voices A–C by index. The music in the game is original.
-- Three tall ones and three additional outdoor dolls. Phone call locks input. Four dolls in the yard track your position, then chase you through the north passage. The automated run reached the end with health assists.
+- Three tall ones and three additional outdoor dolls. Phone call locks input. A hit on any yard doll or crossing the threshold wakes all four. Active enemies pursue on clear sight immediately (30 m quiet, 42 m sprinting). The automated run reached the end with health assists.
 - Check Forward+ on real hardware, mix by ear and playtest the chase. The street overlap test timed out. Three earlier lamp sounds (ballast0-2.wav) still need licence confirmation or replacement before release.
 
 

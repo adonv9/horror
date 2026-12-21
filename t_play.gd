@@ -77,7 +77,7 @@ func run():
 	var before=saves; g.player.rotation.y=-PI/2; await go(l.T,3,Vector3(3.4,0,0)); print("YARD state ",s.yard.state," creatures ",g.creatures.size()," mode ",g.mode)
 	var y = s.yard
 	for point in [y.origin+Vector3(8.4,0,0)] + y.path:
-		for frame in 200:
+		for frame in 640:
 			if g.mode != "play" or g.player.position.distance_to(point) < .22: break
 			key(KEY_SHIFT,y.state==y.CHASE)
 			face(point+Vector3.UP*1.57)
@@ -87,5 +87,15 @@ func run():
 				key(KEY_W,false)
 				await wait(3)
 	key(KEY_SHIFT,false)
-	key(KEY_W,false); print("END ",g.mode," hp ",g.health," would have died ",saves," card ",g.story.ENDING.substr(0,5)," checkpoint left ",root.has_meta("checkpoint"))
+	key(KEY_W,false)
+	if y.near_ladder():
+		key(KEY_E,true)
+		await physics_frame
+		key(KEY_E,false)
+		key(KEY_W,true)
+		for frame in 450:
+			await physics_frame
+			if g.mode!="play": break
+		key(KEY_W,false)
+	print("END ",g.mode," hp ",g.health," would have died ",saves," card ",g.story.ENDING.substr(0,5)," checkpoint left ",root.has_meta("checkpoint"))
 	await wait(5); quit()

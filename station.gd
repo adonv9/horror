@@ -42,6 +42,7 @@ var gate: StaticBody3D
 var batteries: Array[Node3D] = []
 var medkits: Array[Node3D] = []
 var pistol_pickup: Node3D
+var cransh_pickup: Node3D
 var ammo_pickups: Array[Node3D] = []
 
 
@@ -135,6 +136,8 @@ func add_station_objectives() -> void:
 	# The same gun the player ends up holding.
 	var pistol := preload("res://pistol_prop.gd").make(false)
 	pistol_pickup.add_child(pistol)
+	cransh_pickup = station_stand(PISTOL_CELL,.88)
+	cransh_pickup.add_child(preload("res://cransh_prop.gd").make(false))
 	for cell: Vector2i in AMMO_CELLS:
 		var pickup := add_supply_stand(cell, Color("#a69d6e"))
 		ammo_pickups.append(pickup)
@@ -186,6 +189,10 @@ func place_medkit(pickup: Node3D, from: Vector3) -> void:
 
 
 func add_supply_stand(cell: Vector2i, _color: Color) -> Node3D:
+	return station_stand(cell,0.)
+
+
+func station_stand(cell: Vector2i,lateral: float) -> Node3D:
 	var pickup := Node3D.new()
 	var wall_side := Vector2i.ZERO
 	for side: Vector2i in MOVES:
@@ -193,7 +200,7 @@ func add_supply_stand(cell: Vector2i, _color: Color) -> Node3D:
 			wall_side = side
 			break
 	var out := Vector3(wall_side.x, 0, wall_side.y)
-	var shelf := at(cell) + out * 1.18
+	var shelf := at(cell) + out * 1.18 + out.cross(Vector3.UP)*lateral
 	pickup.position = shelf + Vector3.UP * 0.79
 	add_child(pickup)
 	if stage == 3:

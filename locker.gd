@@ -1,6 +1,7 @@
 extends Node3D
 const Station = preload("res://station.gd")
 const CELL := Vector2i(3,7)
+var number := 0
 var hinge := Node3D.new()
 var sound := AudioStreamPlayer3D.new()
 var dragging := false
@@ -18,6 +19,9 @@ func _ready() -> void:
 	var rim := Station.scanned("green_metal_rust",Color("#4b504c"),1.3,false)
 	var iron := Station.material(Color("#292f30"))
 	iron.metallic = .28
+	if number:
+		steel = Station.worn(Color("#52625f"))
+		rim = Station.worn(Color("#303a3b"))
 	for side in [-.59,.59]:
 		Station.box(self,Vector3(side,1.12,-.57),Vector3(.06,2.24,1.17),steel,true)
 	Station.box(self,Vector3(0,1.12,-1.14),Vector3(1.2,2.24,.05),rim,true)
@@ -32,7 +36,21 @@ func _ready() -> void:
 	for i in 6:
 		Station.box(hinge,Vector3(.56,1.465+i*.057,0),Vector3(.65,.032,.055),rim).rotation.x = -.28
 	for z in [-.06,.06]:
-		Station.box(hinge,Vector3(.946,1.08,z),Vector3(.042,.29,.061),iron)
+		if number:
+			var pull := MeshInstance3D.new()
+			var tube := CylinderMesh.new()
+			tube.top_radius=.014
+			tube.bottom_radius=.014
+			tube.height=.21
+			tube.radial_segments=12
+			pull.mesh=tube
+			pull.material_override=Station.worn(Color("#777d79"))
+			pull.position=Vector3(.946,1.08,z*1.35)
+			hinge.add_child(pull)
+			for h in [.986,1.174]:
+				Station.box(hinge,Vector3(.946,h,z),Vector3(.026,.026,.057),iron)
+		else:
+			Station.box(hinge,Vector3(.946,1.08,z),Vector3(.042,.29,.061),iron)
 		Station.box(hinge,Vector3(.946,1.08,z*.45),Vector3(.094,.38,.025),rim)
 	for y in [.18,1.05,2.05]:
 		Station.box(hinge,Vector3(.01,y,.03),Vector3(.052,.15,.06),iron)
@@ -55,11 +73,11 @@ func _ready() -> void:
 	Station.box(self,Vector3(0,.03,-.57),Vector3(1.26,.06,1.20),rim)
 	Station.box(hinge,Vector3(.56,1.94,.027),Vector3(.31,.106,.012),iron)
 	var tag := Label3D.new()
-	tag.text = "LS   /   017"
+	tag.text = "PD   /   %03d"%number if number else "LS   /   017"
 	tag.font = preload("res://assets/real/font/BarlowCondensed-SemiBold.ttf")
 	tag.font_size = 40
 	tag.pixel_size = .00135
-	tag.modulate = Color("#707973")
+	tag.modulate = Color("#c6c2ab") if number else Color("#707973")
 	tag.outline_size = 0
 	tag.position = Vector3(.56,1.94,.035)
 	hinge.add_child(tag)

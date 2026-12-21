@@ -204,12 +204,14 @@ func enter_town(saved := {}) -> void:
 	warm_up([Vector2i(13, 20), Vector2i(13, 9), Vector2i(5, 8), Vector2i(8, 12), Vector2i(13, 4), Vector2i(11, 1), Vector2i(24, 9), Vector2i(20, 12), Vector2i(2, 16)])
 	var kit := player.loadout
 	if saved.is_empty():
-		saved = {"pistol": kit.has_pistol, "rounds": kit.rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
+		saved = {"pistol": kit.has_pistol, "rounds": kit.talon_rounds, "cransh": kit.has_cransh, "cransh_rounds": kit.cransh_rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
 		get_tree().root.set_meta("checkpoint", saved)
 	else:
 		has_card = true
 		kit.has_pistol = saved.pistol
-		kit.rounds = saved.rounds
+		kit.talon_rounds = saved.rounds
+		kit.has_cransh = saved.get("cransh",false)
+		kit.cransh_rounds = saved.get("cransh_rounds",0)
 		kit.reserve = saved.reserve
 		player.spares = saved.spares
 		player.medkits = saved.get("medkits", 0)
@@ -251,6 +253,10 @@ func spawn_creature(cell: Vector2i, route: Array[Vector2i], variant: int, facing
 var reload_press := -1.0
 
 func _unhandled_input(event: InputEvent) -> void:
+	if mode=="play" and station.stage==3 and station.yard.climb>=0.:
+		if event is InputEventMouseMotion: player.look(event.screen_relative)
+		if event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE: pause_menu.open()
+		return
 	if event is InputEventKey and event.physical_keycode==KEY_R and not event.pressed:
 		if reload_press>=0 and mode=="play" and not player.pocket.raised:
 			player.loadout.reload()
@@ -313,7 +319,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if mode != "play":
 		return
-	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2]:
+	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2,KEY_3]:
 		toggle_pocket()
 	match event.physical_keycode:
 		KEY_F:
@@ -325,7 +331,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not player.pocket.raised:
 				interaction_requested = true
 		KEY_R:
-			if player.loadout.selected == Player.Loadout.PISTOL and not player.pocket.raised:
+			if player.loadout.holding_pistol() and not player.pocket.raised:
 				if player.loadout.reload_time<=0: reload_press=0.
 		KEY_B:
 			recharge()
@@ -335,6 +341,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.loadout.select(Player.Loadout.KNIFE)
 		KEY_2:
 			player.loadout.select(Player.Loadout.PISTOL)
+		KEY_3:
+			player.loadout.select(Player.Loadout.CRANSH)
 		KEY_G:
 			player.loadout.reload()
 
@@ -354,7 +362,7 @@ func use_item() -> void:
 	if player.pocket.inspecting:
 		player.pocket.inspect(false)
 		return
-	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL}
+	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL, "cransh": Player.Loadout.CRANSH}
 	var id := player.pocket.hovered
 	if slots.has(id):
 		player.loadout.select(slots[id])
@@ -424,8 +432,8 @@ func prompt() -> String:
 			return "[E]  Read note"
 	if powered and not gate_open and aiming_at(station.markers.X):
 		return "[E]  Open gate"
-	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
-		return "[E]  Take pistol"
+	var slot := pistol_target()
+	if slot: return "[E]  Take Cransh pistol" if slot==Player.Loadout.CRANSH else "[E]  Take Talon pistol"
 	for pack in station.ammo_pickups:
 		if pack.visible and aiming_at(pack):
 			return "[E]  Take ammunition"
@@ -447,9 +455,9 @@ func prompt() -> String:
 	return ""
 
 func _physics_process(delta: float) -> void:
-	if mode!="play" or player.pocket.raised or player.loadout.selected!=Player.Loadout.PISTOL or not Input.is_physical_key_pressed(KEY_R):
+	if mode!="play" or player.pocket.raised or not player.loadout.holding_pistol() or not Input.is_physical_key_pressed(KEY_R):
 		player.loadout.hold_mag=false
-		if mode!="play" or player.pocket.raised or player.loadout.selected!=Player.Loadout.PISTOL: reload_press=-1.
+		if mode!="play" or player.pocket.raised or not player.loadout.holding_pistol(): reload_press=-1.
 	if reload_press>=0:
 		reload_press+=delta
 		if reload_press>=.34:
@@ -464,9 +472,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode != "play":
 		return
-	if station.pistol_pickup and station.pistol_pickup.visible:
+	for pickup: Node3D in [station.pistol_pickup,station.cransh_pickup]:
+		if not pickup or not pickup.visible: continue
 		# Only hide the model. The marker stays available for interaction tests.
-		var gun := station.pistol_pickup.get_child(0) as Node3D
+		var gun := pickup.get_child(0) as Node3D
 		var eye := player.camera.global_position
 		var sight := PhysicsRayQueryParameters3D.create(eye,gun.global_position,5)
 		gun.visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
@@ -477,6 +486,9 @@ func _physics_process(delta: float) -> void:
 	dress_wound(delta)
 	wounds.tick(delta)
 	station.dressing.tick(delta,player)
+	if station.stage==3 and station.step==station.LEAVING:
+		locker = station.yard.closest_locker(player,locker)
+		if not locker: player.concealed = false
 	if locker:
 		locker.update(player,creatures,delta)
 		player.concealed = locker.hidden
@@ -502,15 +514,7 @@ func _physics_process(delta: float) -> void:
 	if station.stage == 3 and station.finished(player):
 		get_tree().root.remove_meta("checkpoint")
 		set_mode("won")
-		if DisplayServer.get_name() != "headless" and OS.has_feature("editor") and FileAccess.file_exists("res://PlatformSix/project.godot"):
-			story.finish("02:18\n\nA phone rings beyond the yard.")
-			get_tree().create_timer(2.0).timeout.connect(continue_to_dispatch)
-			return
-		story.finish(story.ENDING)
-		get_tree().create_timer(4.2).timeout.connect(func() -> void:
-			if mode == "won":
-				pickup_sound.stream = Stalker.WHISPERS[Sound.DOLL]
-				pickup_sound.play())
+		story.finish("02:18\n\nYou escaped the armory.\n\n[Enter]  Play again")
 		return
 	if not Debug.on.calm:
 		nursery.tick(delta)
@@ -585,7 +589,7 @@ func _process(_delta: float) -> void:
 	var charge := player.battery / Player.FULL_CHARGE
 	player.pocket.sync(charge, player.spares, has_card, player.torch.visible)
 	player.pocket.sync_medkits(player.medkits, health < FULL_HEALTH)
-	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.rounds, player.loadout.reserve)
+	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.talon_rounds, player.loadout.reserve, player.loadout.has_cransh, player.loadout.cransh_rounds)
 	player.loadout.update_fill(player.torch.visible)
 
 
@@ -620,9 +624,11 @@ func interact() -> bool:
 		gate_open = true
 		station.open_gate()
 		return true
-	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
-		player.loadout.collect_pistol()
-		station.pistol_pickup.hide()
+	var slot := pistol_target()
+	if slot:
+		player.loadout.collect_pistol(slot)
+		var pickup := station.cransh_pickup if slot==Player.Loadout.CRANSH else station.pistol_pickup
+		pickup.hide()
 		return true
 	for pickup in station.ammo_pickups:
 		if pickup.visible and aiming_at(pickup):
@@ -653,6 +659,9 @@ func attack() -> void:
 	if damage == 1:
 		knife_delay = player.loadout.contact_time
 	elif damage > 1:
+		for enemy in creatures:
+			if enemy.visible and enemy.position.distance_to(player.position)<42.:
+				enemy.lure(station.cell_at(player.position))
 		strike(damage)
 
 func strike(damage: int) -> void:
@@ -681,6 +690,8 @@ func strike(damage: int) -> void:
 		target = creature
 		reach = depth
 	if station.strike_window(eye, forward, reach):
+		return
+	if damage > 1 and station.stage == 3 and station.step == station.LEAVING and station.yard.struck(eye, forward, reach, self):
 		return
 	if not target and station.stage == 3 and station.girl.struck(eye, forward, damage):
 		return
@@ -733,6 +744,18 @@ func chip(eye: Vector3, forward: Vector3) -> void:
 		fade.tween_callback(mark.queue_free)
 
 
+func pistol_target() -> int:
+	var slot := 0
+	var closest := -1.
+	for pickup: Node3D in [station.pistol_pickup,station.cransh_pickup]:
+		if not pickup or not pickup.visible or not aiming_at(pickup): continue
+		var alignment := player.camera.global_position.direction_to(pickup.global_position).dot(-player.camera.global_basis.z)
+		if alignment>closest:
+			closest = alignment
+			slot = Player.Loadout.PISTOL if pickup==station.pistol_pickup else Player.Loadout.CRANSH
+	return slot
+
+
 func aiming_at(marker: Node3D) -> bool:
 	var eye := player.camera.global_position
 	var offset := marker.global_position - eye
@@ -781,9 +804,9 @@ func set_mode(value: String) -> void:
 	station.set_process(mode in ["play", "scene"])
 	station.dressing.pause_effects(mode != "play")
 	wounds.pulse.stream_paused = mode != "play"
-	player.enabled = mode == "play"
-	for sound in player.loadout.pistol.sources:
-		sound.stream_paused = not player.enabled
+	player.enabled = mode == "play" and not (station.stage == 3 and station.yard.climb >= 0.)
+	for gun in [player.loadout.talon,player.loadout.cransh]:
+		for sound in gun.sources: sound.stream_paused = not player.enabled
 	underscore.stream_paused = mode != "play"
 	chase.stream_paused = mode != "play"
 	if mode in ["dead","won","transition"]:

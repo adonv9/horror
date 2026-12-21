@@ -8,7 +8,25 @@ enum {CLOSED, WATCHING, CHASE, DONE}
 var guards: Array[Node3D] = []
 var idle_time := 0.
 var path: Array[Vector3] = []
-var next := [0,0,0,0]
+var wing := preload("res://armory.gd").new()
+var climb := -1.
+var crawl := 0.
+var start_pos: Vector3
+var yaw_start: float
+var pitch_start: float
+var impact_time := 0.
+const RUNGS := [preload("res://assets/rung_0.res"), preload("res://assets/rung_1.res")]
+var climber := -1
+var ascent := 0.
+var last_rung := -1
+var player_rung := -1
+var chase_target: Vector3
+var search_time := 0.
+var hidden := false
+var incoming := [false,false]
+var sealed := false
+var parents := {}
+var last_cell := Vector2i.MAX
 var cries: Array[AudioStreamPlayer3D] = []
 var town: Node3D
 var game: Node
@@ -52,23 +70,15 @@ func build(at: Vector3) -> void:
 		town.box(self,at + Vector3(x,3.32,0),Vector3(.16,.3,WIDE),steel)
 	var mouth := at + Vector3(8.4,0,-3.2)
 	path.append(mouth + Vector3.BACK*.6)
-	var middle := mouth + Vector3.FORWARD*15
-	town.box(self, middle + Vector3.DOWN*.16, Vector3(4,.3,30), cap, true)
-	town.box(self, middle + Vector3.UP*3.1, Vector3(4.3,.24,30), cap)
-	# Two side lanes end in occupied loading bays. The right branch is beyond
-	# the edge of the playable city, clear of the street above the station.
-	for side in [-1,1]:
-		var fork := 8. if side < 0 else 20.
-		var center := mouth + Vector3(5.*side,0,-fork)
-		for segment in [[0.,fork-1.6],[fork+1.6,30.]]:
-			var wall := mouth + Vector3(2*side,1.5,-(segment[0]+segment[1])*.5)
-			town.box(self,wall,Vector3(.24,3.1,segment[1]-segment[0]),brick,true)
-		town.box(self,middle + Vector3(1.81*side,2.65,0),Vector3(.14,.14,30),steel)
-		town.box(self,center+Vector3.DOWN*.16,Vector3(6,.30,3.2),cap,true)
-		town.box(self,center+Vector3.UP*3.1,Vector3(6,.24,3.4),cap)
-		for edge in [-1,1]:
-			town.box(self,center+Vector3(0,1.5,edge*1.6),Vector3(6,3,.24),brick,true)
-		town.box(self,center+Vector3(side*3,1.5,0),Vector3(.24,3,3.2),steel,true)
+	add_child(wing)
+	wing.position = mouth
+	wing.build(town)
+	for cell in [Vector2i(0,8),wing.END]:
+		path.append(mouth+wing.center(cell))
+	path.append(wing.vent+Vector3.BACK*.75)
+	for post in wing.POSTS:
+		var center := mouth+wing.center(post)
+		var side := signi(post.x)
 		var guard := (preload("res://assets/the-watcher.glb") as PackedScene).instantiate() as Node3D
 		add_child(guard)
 		for surface: MeshInstance3D in guard.find_children("*","MeshInstance3D",true,false):
@@ -80,62 +90,13 @@ func build(at: Vector3) -> void:
 				skin.metallic_specular = .15
 				skin.albedo_color *= Color("#797271")
 				surface.material_override = skin
-		guard.position = center-Vector3.RIGHT*side*1.36
+		guard.position = center
 		guard.rotation.y = -side*PI*.5
 		var anim := guard.find_child("AnimationPlayer",true,false) as AnimationPlayer
 		anim.get_animation("walk").loop_mode = Animation.LOOP_LINEAR
 		anim.play("walk")
 		anim.speed_scale = .29
 		guards.append(guard)
-		var warning := OmniLight3D.new()
-		warning.position = center + Vector3(-side*2.,1.72,.52)
-		warning.light_color = Color("#d64932")
-		warning.light_energy = .56
-		warning.light_specular = .04
-		warning.omni_range = 4.4
-		add_child(warning)
-	for i in 6:
-		var bay := mouth + Vector3.FORWARD*(i*5.0)
-		town.box(self, bay + Vector3.UP*2.88, Vector3(3.8,.22,.21), steel)
-		var beacon := OmniLight3D.new()
-		beacon.position = bay + Vector3(0,2.45,.65)
-		beacon.light_color = Color("#98bab8") if i%2 else Color("#ff9062")
-		beacon.light_energy = 1.65
-		beacon.omni_range = 6.6
-		beacon.shadow_enabled = i in [1,3,5]
-		beacon.light_specular = .13
-		beacon.distance_fade_enabled = true
-		beacon.distance_fade_begin = 20.
-		beacon.distance_fade_shadow = 12.
-		beacon.distance_fade_length = 4.
-		add_child(beacon)
-		town.box(self,bay + Vector3(0,2.745,0),Vector3(.88,.065,.09),town.glow(beacon.light_color))
-	var cart := (preload("res://assets/market_cart.glb") as PackedScene).instantiate() as Node3D
-	add_child(cart)
-	cart.position = mouth + Vector3(-.57,-.011,-4.65)
-	cart.rotation.y = 1.02
-	town.invisible(cart.position+Vector3.UP*.5,Vector3(.61,.99,1.1)).rotation.y = cart.rotation.y
-	var car := mouth + Vector3(.81,-.01,-13.6)
-	town.street_car(car,-.04,1)
-	town.invisible(car + Vector3.UP*.7,Vector3(1.84,1.4,4.52)).rotation.y = -.04
-	for offset in [Vector3(-1.32,0,-23),Vector3(-.54,0,-23.48)]:
-		var bin: Node3D = town.prop(self,"metal_trash_can",mouth+offset,.95,Color("#80776b"))
-		var bounds := AABB()
-		for piece: MeshInstance3D in bin.find_children("*","MeshInstance3D",true,false):
-			var part := piece.global_transform * piece.get_aabb()
-			bounds = part if not bounds.size else bounds.merge(part)
-		if bounds.size:
-			var shift: Vector3 = mouth+offset-bounds.get_center()
-			shift.y = -.01-bounds.position.y
-			bin.position += shift
-			town.invisible(bounds.get_center()+shift,bounds.size)
-	town.prop(self,"trashbag",mouth+Vector3(-1.28,-.01,-24.),.8,Color("#58595d"))
-	for lane in [[.84,3.5],[.84,5.7],[-.98,10.6],[-.98,16.55],[.87,21.9],[.87,24.6]]:
-		path.append(mouth + Vector3(lane[0],0,-lane[1]))
-	var exit := mouth + Vector3.FORWARD*30
-	town.box(self,exit + Vector3.UP*1.48,Vector3(4,3,.18),steel,true)
-	town.box(self,exit + Vector3.UP*1.32,Vector3(1.62,2.67,.2),town.glow(Color("#94b5af")))
-	path.append(exit + Vector3.BACK*.62)
 	add_child(effect)
 	for bag in [[2.1, -2.6, 0], [2.6, -2.5, 1], [7.9, 2.5, 2]]:
 		town.prop(self, "trashbag", at + Vector3(bag[0], 0, bag[1]), 1.0, Color("#666666")).rotation.y = bag[2] * 2.0
@@ -181,7 +142,8 @@ func play(source: AudioStreamPlayer3D, clip: String, pitch := 1.0) -> void:
 
 func shut_in(with_game: Node) -> void:
 	game = with_game
-	state = WATCHING
+	sealed = true
+	if state == CLOSED: state = WATCHING
 	time = 0
 	# Whatever was chasing you is on the other side of the door now.
 	for creature in game.creatures:
@@ -198,24 +160,235 @@ func shut_in(with_game: Node) -> void:
 	play(effect, "door.wav", .8)
 
 
+func struck(eye: Vector3, forward: Vector3, reach: float, session: Node) -> bool:
+	if climb >= 0.: return false
+	var hit := Vector3.ZERO
+	for girl in crowd:
+		var point := girl.position+Vector3.UP*.94
+		var depth := (point-eye).dot(forward)
+		if depth <= 0 or depth > reach: continue
+		var aim := eye+forward*depth
+		point.y += clampf(aim.y-point.y,-.68,.64)
+		if point.distance_to(aim)>.32: continue
+		if not clear(eye,aim): continue
+		reach = depth
+		hit = aim
+	if hit == Vector3.ZERO: return false
+	town.splash(hit,forward)
+	if state <= WATCHING:
+		game = session
+		alert()
+	return true
+
+func clear(a: Vector3,b: Vector3) -> bool:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,5)).is_empty()
+
+func alert() -> void:
+	state = CHASE
+	game.player.stamina = 1.0
+	game.player.exhausted = false
+	for i in crowd.size():
+		var girl := crowd[i]
+		girl.rotation = Vector3.ZERO
+		cries[i].play()
+		var anim := girl.find_child("AnimationPlayer",true,false) as AnimationPlayer
+		var clip := "run" if anim.has_animation("run") else "walk"
+		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		anim.play(clip,.09)
+		anim.speed_scale = 1.52
+
+func closest_locker(player: Node3D, current: Node3D) -> Node3D:
+	if climb>=0. or state!=CHASE: return null
+	if current and (current.dragging or current.occupied): return current
+	var best: Node3D
+	var score := 0.0
+	for unit in wing.lockers:
+		var p := unit.to_local(player.global_position)
+		if absf(p.x)>.98 or p.z>1.85 or p.z< -1.14: continue
+		if p.z<-.30 and absf(p.x)<.54: return unit
+		if p.z<-.3: continue
+		var forward: Vector3 = -player.camera.global_basis.z
+		var aim := forward.dot(player.global_position.direction_to(unit.global_position))
+		if aim>score:
+			score = aim
+			best = unit
+	return best
+
+func rung(index: int, pitch: float) -> void:
+	effect.stream = RUNGS[index%2]
+	effect.pitch_scale = pitch
+	effect.volume_db = -5.
+	effect.unit_size = 5.
+	effect.play()
+
+func near_ladder() -> bool:
+	return state==CHASE and game.player.position.distance_to(wing.vent)<2.05 and absf(game.player.position.x-wing.vent.x)<1.25
+
 func prompt() -> String:
-	return ""
+	if climb >= 0.: return "[W]  Crawl" if climb>=1. else ""
+	return "[E]  Climb into vent" if near_ladder() else ""
 
 func interact() -> bool:
-	return false
+	if climb>=0. or not near_ladder(): return false
+	climb = 0.
+	var player: CharacterBody3D = game.player
+	start_pos = player.position
+	yaw_start = player.rotation.y
+	pitch_start = player.camera.rotation.x
+	player.velocity = Vector3.ZERO
+	player.sprinting = false
+	player.camera.rotation.z = 0.
+	player.camera.v_offset = 0.
+	player.enabled = false
+	player.loadout.hide()
+	effect.position = wing.vent+Vector3.UP*1.6
+	effect.max_polyphony = 4
+	return true
+
+func escape(delta: float) -> void:
+	var player: CharacterBody3D = game.player
+	player.camera.fov = lerpf(player.camera.fov,77.,minf(delta*8.,1.))
+	if climb<1.:
+		climb = minf(1.,climb+delta*.84)
+		var rise := smoothstep(0.,1.,climb)
+		var step := floori(rise*4.)
+		if step!=player_rung:
+			player_rung = step
+			rung(step,1.12+step*.03)
+		player.position = start_pos.lerp(wing.vent+Vector3.BACK*.48+Vector3.UP*1.86,rise)
+		player.rotation.y = lerp_angle(yaw_start,0.,rise)
+		player.camera.rotation.x = lerpf(pitch_start,0.,rise)+.28*sin(PI*rise)
+		player.camera.position.y = lerpf(1.57,.62,rise)+.04*sin(PI*6*climb)
+		return
+	if Input.is_physical_key_pressed(KEY_W):
+		crawl += delta*1.22
+		player.camera.h_offset = .018*sin(crawl*5.)
+		player.position.z = wing.vent.z+.48-crawl
+		player.camera.position.y = .62+.032*sin(crawl*9.)
+	if crawl>=6.:
+		state = DONE
+		for cry in cries: cry.stop()
+		effect.stop()
+
+# Flood from the player's bay only when crossing a junction. Take a straight
+# line whenever there is shoulder clearance, even when doubling back.
+func cell(p: Vector3) -> Vector2i:
+	var local := p-wing.position
+	if local.z>=0: return Vector2i.UP
+	return Vector2i(roundi(local.x/4.),floori(-local.z/4.))
+
+func routes(target: Vector2i) -> void:
+	if last_cell==target: return
+	last_cell = target
+	parents.clear()
+	parents[target] = target
+	var queue := [target]
+	while not queue.is_empty():
+		var current: Vector2i = queue.pop_front()
+		for d in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+			var neighbor: Vector2i = current+d
+			if neighbor in parents: continue
+			if neighbor!=Vector2i.UP and neighbor not in wing.bays: continue
+			parents[neighbor] = current
+			queue.append(neighbor)
+
+func steer(p: Vector3,target: Vector3) -> Vector3:
+	var across := (target-p).cross(Vector3.UP).normalized()*.25
+	for offset in [across,-across,Vector3.ZERO]:
+		var shift: Vector3 = Vector3.UP*.88+offset
+		if clear(p+shift,target+shift): continue
+		var here := cell(p)
+		var next: Vector2i = parents.get(here,here)
+		if here==Vector2i.UP and absf(p.x-wing.position.x)>1.65: next = here
+		var point := wing.position+wing.center(next)
+		if not clear(p+shift,point+shift):
+			point = wing.position+wing.center(here)
+		return point
+	return target
+
+# Solve the two bone lengths in model space. The bend vector keeps elbows
+# outside the torso and knees towards the wall as the body rises.
+func plant(girl: Node3D, chain: Array, target: Vector3, bend: Vector3) -> void:
+	var rig := Doll.skeleton(girl)
+	var basis_to_model := Doll.inside(girl)
+	var points: Array[Vector3] = []
+	for bone in chain:
+		points.append(basis_to_model*rig.get_bone_global_pose(rig.find_bone(bone)).origin)
+	var a := points[0].distance_to(points[1])
+	var b := points[1].distance_to(points[2])
+	var delta := girl.to_local(target)-points[0]
+	var axis := delta.normalized()
+	var d := clampf(delta.length(),absf(a-b)+.001,a+b-.001)
+	var projection := (a*a+d*d-b*b)/(2.*d)
+	var joint := axis*projection+bend.slide(axis).normalized()*sqrt(maxf(0.,a*a-projection*projection))
+	Doll.aim(girl,chain[0],chain[1],joint)
+	Doll.aim(girl,chain[1],chain[2],axis*d-joint)
+
+func climb_after_player(girl: Node3D,delta: float) -> void:
+	if not girl.has_meta("reaching"):
+		Doll.pose(girl,"walk",.24)
+		girl.set_meta("reaching",true)
+	girl.rotation.y = PI
+	ascent += delta
+	var cycle := minf(6.,ascent/.84)
+	var step := floori(cycle)
+	var f := cycle-step
+	var lift := smoothstep(.16,.88,f)
+	var rise := (step+lift)*.1535
+	girl.position = wing.vent+Vector3(.026*sin(cycle*PI),rise,.585+.014*cos(cycle*TAU))
+	for limb in [["joint14","LeftForeArm","joint12","LeftUpLeg","LeftLeg","joint7",1.],["joint14_2","RightForeArm","joint12_2","RightUpLeg","RightLeg","joint7_2",-1.]]:
+		var side: float = limb[6]
+		# Alternate diagonal pairs. The opposite hand stays on its rung.
+		var first := (step%2==0)==(side>0)
+		var base := floorf(step*.5)
+		var hand := base+(0. if side>0 else 1.)+(1. if side>0 and step%2==1 else 0.)
+		var foot := base+(1. if side>0 else 0.)+(1. if side<0 and step%2==1 else 0.)
+		var move := smoothstep(.04,.77,f) if first else 0.
+		var grip := wing.vent+Vector3(-side*.213,.878+.307*(hand+move),.386+.067*sin(PI*move))
+		if grip.y>wing.vent.y+1.802:
+			grip.y=wing.vent.y+1.802
+		var knee_lift := 0. if first else lift
+		var ankle := wing.vent+Vector3(-side*.14,.101+.307*(foot+knee_lift),.43+.06*sin(PI*knee_lift))
+		plant(girl,limb.slice(0,3),grip,Vector3(side,-.4,-.6))
+		plant(girl,limb.slice(3,6),ankle,Vector3(side*.72,0,1))
+	if last_rung!=step:
+		last_rung=step
+		rung(step,.8+.07*(step%3))
+		if step%3==0: cries[climber].play()
+
+func reach_up(girl: Node3D,i: int) -> void:
+	var beat := time*5.2+i*1.7
+	if not girl.has_meta("reaching"):
+		Doll.pose(girl,"walk",.24)
+		girl.set_meta("reaching",true)
+	girl.rotation.y = PI
+	girl.position.y = .42*maxf(0.,sin(beat))
+	for arm in [["joint14","LeftForeArm","joint12",1.],["joint14_2","RightForeArm","joint12_2",-1.]]:
+		var swing := sin(beat*arm[3])
+		Doll.aim(girl,arm[0],arm[1],Vector3(arm[3]*.28,.8+swing*.54,.64))
+		Doll.aim(girl,arm[1],arm[2],Vector3(0,.84,.42+swing*.26))
+	if impact_time<=0. and sin(beat)>.85:
+		impact_time = .48
+		rung(i,.64+float(i)*.05)
 
 func tick(delta: float, session: Node) -> void:
 	if session.mode != "play" or state == DONE:
 		return
 	var you: Vector3 = session.player.position
 	var local := you - origin
-	if state == CLOSED and local.x > 1.45:
+	if not sealed and local.x > 1.45:
 		shut_in(session)
 	if state <= WATCHING:
 		idle_time += delta
 		for i in crowd.size():
 			var doll := crowd[i]
 			var relative := you - doll.position
+			if relative.length()<.86:
+				alert()
+				session.immunity = 0.
+				session.player.blow = session.health
+				session.on_hit()
+				return
 			var yaw := atan2(relative.x, relative.z)
 			var rest := PI if i%2 == 0 else 0.
 			doll.rotation.y = rest + angle_difference(rest,yaw)*.34
@@ -224,44 +397,83 @@ func tick(delta: float, session: Node) -> void:
 			doll.rotation.x = .011*cos(breath*.82)
 			Doll.look(doll,angle_difference(doll.rotation.y,yaw),-atan2(.2,maxf(.4,relative.length()))+.027*sin(breath*1.21))
 		if state == WATCHING and local.x > 6.4 and local.z < -1.05:
-			state = CHASE
-			game.player.stamina = 1.0
-			game.player.exhausted = false
-			for i in crowd.size():
-				crowd[i].rotation.x = 0.
-				crowd[i].rotation.z = 0.
-				cries[i].play()
-				var anim := crowd[i].find_child("AnimationPlayer",true,false) as AnimationPlayer
-				var clip := "run" if anim.has_animation("run") else "walk"
-				anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-				anim.play(clip,.09)
-				anim.speed_scale = 1.52
-		return
-	if local.z < -31.9 and absf(local.x-8.4) < 1.0:
-		state = DONE
+			alert()
 		return
 	time += delta
-	for guard in guards:
-		if absf(you.z-guard.position.z) < 1.6:
-			var end := origin.x+8.4+signf(guard.position.x-origin.x-8.4)*2.22
-			guard.position.x = move_toward(guard.position.x,end,delta*3.4)
-			if guard.position.distance_to(you)<1.02 or (absf(local.x-8.4)>2.7 and absf(you.z-guard.position.z)<1.25):
-				game.immunity = 0
-				game.player.blow = game.health
-				game.on_hit()
-				return
-	for i in crowd.size():
-		var doll := crowd[i]
-		var point := path[next[i]] + Vector3.RIGHT*(i-1.5)*.16
-		var direction := point - doll.position
-		doll.rotation.y = lerp_angle(doll.rotation.y,atan2(direction.x,direction.z),minf(1,delta*14))
-		if time > .36 + .09*i:
-			doll.position = doll.position.move_toward(point,delta*(5.32+i*.055))
-			if doll.position.distance_to(point) < .045 and next[i] < path.size()-1:
-				next[i] += 1
-		if not cries[i].playing:
-			cries[i].play()
-		if doll.position.distance_to(you) < 1.06:
+	impact_time -= delta
+	if climb>=0.:
+		escape(delta)
+		if state==DONE: return
+		you = wing.vent+Vector3.BACK*.66
+	if not session.player.concealed:
+		chase_target = you
+		hidden = false
+	else:
+		if not hidden:
+			hidden = true
+			search_time = 0.
+			chase_target = wing.position+wing.center(cell(you))
+		search_time += delta
+		if search_time>1.35:
+			chase_target = wing.position+wing.center(wing.POSTS[int(search_time/6.)%2])
+		you = chase_target
+	routes(cell(you))
+	for i in crowd.size()+guards.size():
+		var girl := i<crowd.size()
+		var actor := crowd[i] if girl else guards[i-crowd.size()]
+		var goal := you
+		var speed := 4.65+i*.04
+		if girl:
+			if not cries[i].playing: cries[i].play()
+			if climb>=0.:
+				if climber<0:
+					goal = you
+				if climber<0 and actor.position.distance_to(you)<.22:
+					climber=i
+				if i==climber:
+					climb_after_player(actor,delta)
+					continue
+				if climber>=0:
+					goal.x += [-.88,-.44,.44,.88][i]
+					goal.z += .5+(i%2)*.43
+				if actor.has_meta("reaching") or actor.position.distance_to(goal)<.13:
+					reach_up(actor,i)
+					continue
+		else:
+			var j := i-crowd.size()
+			if not incoming[j]:
+				if not clear(actor.position+Vector3.UP*1.4,you+Vector3.UP*1.4): continue
+				incoming[j] = true
+				var anim := actor.find_child("AnimationPlayer",true,false) as AnimationPlayer
+				if anim.has_animation("run"):
+					anim.get_animation("run").loop_mode = Animation.LOOP_LINEAR
+					anim.play("run",.12)
+					anim.speed_scale = 1.12
+				else: anim.speed_scale = 2.2
+				var roar := AudioStreamPlayer3D.new()
+				actor.add_child(roar)
+				roar.position.y = 1.6
+				roar.stream = Doll.Stalker.BELLOW
+				roar.pitch_scale = .92+j*.09
+				roar.unit_size = 7.
+				roar.volume_db = -6.
+				roar.play()
+			speed = 4.4
+			if climb>=0.:
+				goal.x += -.54 if j==0 else .54
+				goal.z += 1.56
+				if actor.position.distance_to(goal)<.3:
+					actor.rotation.y = PI
+					var swing := actor.find_child("AnimationPlayer",true,false) as AnimationPlayer
+					var clip := "attack1_l" if j==0 else "attack1_r"
+					if swing.has_animation(clip) and swing.current_animation!=clip:
+						swing.play(clip,.15)
+					continue
+		var point := steer(actor.position,goal)
+		var direction := point-actor.position
+		actor.rotation.y = lerp_angle(actor.rotation.y,atan2(direction.x,direction.z),minf(1,delta*14))
+		actor.position = actor.position.move_toward(point,delta*speed)
+		if not hidden and climb<0. and actor.position.distance_to(you)<1.03 and clear(actor.position+Vector3.UP,you+Vector3.UP):
 			game.immunity = 0
 			game.player.blow = game.health
 			game.on_hit()
