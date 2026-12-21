@@ -16,8 +16,6 @@ var phone := Phone.new()
 var access_card := Node3D.new()
 var knife := Node3D.new()
 var pistol := Node3D.new()
-var cransh := Node3D.new()
-var cransh_rounds := 0
 var ammo := Node3D.new()
 var spares: Array[Node3D] = []
 var medkits: Array[Node3D] = []
@@ -60,17 +58,11 @@ func _ready() -> void:
 	add_item("knife", knife, Vector3(-.152, 0, .006), Vector3(.026, .125, .02))
 	part(self, Vector3(-.152, -.060, .004), Vector3(.048, .014, .034), webbing)
 
-	var gun := preload("res://pistol_prop.gd").make(true)
-	pistol.add_child(gun)
+	var gun := preload("res://cransh_prop.gd").make(true)
 	gun.scale *= .72
-	gun.position.x *= .72
-	add_item("pistol", pistol, Vector3(.008, .092, .014), Vector3(.092, .042, .02))
-	var other := preload("res://cransh_prop.gd").make(true)
-	other.scale *= .72
-	other.position *= .72
-	cransh.add_child(other)
-	add_item("cransh",cransh,Vector3(.008,.002,.014),Vector3(.092,.042,.02))
-	cransh.hide()
+	gun.position *= .72
+	pistol.add_child(gun)
+	add_item("pistol",pistol,Vector3(.008,.002,.014),Vector3(.092,.042,.02))
 	pistol.hide()
 
 	add_item("card", access_card, Vector3(.198, .078, .001), Vector3(.066, .042, .01))
@@ -201,9 +193,7 @@ func caption() -> String:
 		"knife":
 			return "[LMB]  Hold knife"
 		"pistol":
-			return "[LMB]  Hold Talon      %d loaded, %d spare" % [rounds, reserve]
-		"cransh":
-			return "[LMB]  Hold Cransh      %d loaded, %d spare" % [cransh_rounds,reserve]
+			return "[LMB]  Hold Cransh      %d loaded, %d spare" % [rounds,reserve]
 		"ammo":
 			return "Ammunition      %d rounds" % reserve
 		"card":
@@ -254,9 +244,7 @@ func sync_medkits(count: int, wounded: bool) -> void:
 		medkits[i].visible = i < count
 
 
-func sync_gear(has_pistol: bool, loaded: int, spare_rounds: int, second := false, second_loaded := 0) -> void:
-	cransh.visible = second
-	cransh_rounds = second_loaded
+func sync_gear(has_pistol: bool, loaded: int, spare_rounds: int) -> void:
 	rounds = loaded
 	reserve = spare_rounds
 	pistol.visible = has_pistol

@@ -27,7 +27,7 @@ func run():
 	var d=tools()
 	var g=d.gallery
 	ok("C selected",g.pose==2 and d.pose_buttons[2].button_pressed)
-	await press("Play Talon")
+	await press("Play Cransh")
 	var seen=[]
 	for j in 650:
 		if g.which<0:break
@@ -38,7 +38,7 @@ func run():
 		await press(g.POSES[k])
 		ok("hold "+str(k),g.pose==k and g.which==2 and g.actor.transform.is_equal_approx(g.placement(k)))
 		await key(KEY_F1)
-		await press("01  Talon full")
+		await press("01  Cransh full")
 		ok("reload "+str(k),g.which==0 and g.pose==k)
 		await key(KEY_F1)
 	for i in g.CLIPS.size():

@@ -1,12 +1,12 @@
 extends RefCounted
-# Light, haze and colour matched to the Blender pictures. The simple renderer
+# Light and colour matched to the Blender pictures. The simple renderer
 # cannot draw most of this and keeps the plainer settings it already had.
 
 static func full() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
-static func air(sky: Environment, indoors: bool) -> void:
+static func air(sky: Environment, _indoors: bool) -> void:
 	if not full():
 		return
 	sky.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -25,13 +25,6 @@ static func air(sky: Environment, indoors: bool) -> void:
 	sky.glow_intensity = .55
 	sky.glow_bloom = .04
 	sky.glow_hdr_threshold = .9
-	sky.volumetric_fog_enabled = true
-	sky.volumetric_fog_density = .022 if indoors else .014
-	sky.volumetric_fog_albedo = Color(.80, .86, .84)
-	sky.volumetric_fog_ambient_inject = .12
-	sky.volumetric_fog_length = 40
-	sky.volumetric_fog_sky_affect = .3
-	sky.fog_density *= .45
 	sky.adjustment_enabled = true
 	sky.adjustment_contrast = 1.16
 	sky.adjustment_saturation = .88

@@ -21,5 +21,5 @@ void sky(){
 		rock+=vec3(.004,.009,.011)*haze*(.45+.55*ridge(u*164.+y*4.));
 		COLOR=mix(COLOR,rock,1.-smoothstep(h+trees-.001,h+trees+.001,y));
 	}
-	COLOR *= .23;
+	COLOR *= .54;
 }

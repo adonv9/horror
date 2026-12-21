@@ -22,8 +22,8 @@ func run():
 	change_scene_to_file("res://main.tscn"); await process_frame; await process_frame; await physics_frame
 	await key(KEY_F1); ok("F1 opens during the intro",tools().back.visible); ok("fits the window",tools().back.get_child(0).get_rect().end.y<root.get_visible_rect().size.y)
 	await key(KEY_F1); ok("F1 closes",not tools().back.visible)
-	ok("Talon on stool",current_scene.station.pistol_pickup.get_child(0).name=="Talon")
-	ok("Talon inventory",current_scene.player.pocket.pistol.get_child(0).name=="Talon")
+	ok("Cransh on stool",current_scene.station.pistol_pickup.get_child(0).name=="Cransh")
+	ok("Cransh inventory",current_scene.player.pocket.pistol.get_child(0).name=="Cransh")
 	await press("Animation Room")
 	var kit=current_scene.player.loadout
 	await press("Knife sequence")

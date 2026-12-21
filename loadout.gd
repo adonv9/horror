@@ -4,8 +4,7 @@ const Station := preload("res://station.gd")
 
 
 const KNIFE := 1
-const PISTOL := 2 # Talon
-const CRANSH := 3
+const PISTOL := 2 # Cransh
 const MAGAZINE_SIZE := 6
 const AMMO_PACK := 6
 const WEAPON_POSE := Vector3(0.250, -0.205, -0.560)
@@ -21,23 +20,14 @@ var pending := KNIFE
 var swapping := false
 var selected := KNIFE
 var has_pistol := false
-var has_cransh := false
-var talon_rounds := 0
-var cransh_rounds := 0
-var rounds: int:
-	get: return cransh_rounds if selected==CRANSH else talon_rounds
-	set(value):
-		if selected==CRANSH: cransh_rounds=value
-		else: talon_rounds=value
+var rounds := 0
 var reserve := 0
 var cooldown := 0.0
 var reload_time := 0.0
 var inspecting_mag := false
 var hold_mag := false
 var knife: Node3D
-var talon := preload("res://pistol_gallery.gd").new()
-var cransh := preload("res://cransh_gallery.gd").new()
-var pistol = talon
+var pistol := preload("res://cransh_gallery.gd").new()
 var hands := Node3D.new()
 
 # Springs that make the hands lag, bob and kick instead of sitting still.
@@ -99,19 +89,18 @@ func _ready() -> void:
 	add_child(edge_light)
 	audio.volume_db = -16.0
 	add_child(audio)
-	for gun in [talon,cransh]:
-		hands.add_child(gun)
-		gun.transform = transform.affine_inverse()
-		gun.play_clip(2)
-		gun.hide()
+	hands.add_child(pistol)
+	pistol.transform = transform.affine_inverse()
+	pistol.play_clip(2)
+	pistol.hide()
 
 
 func owns(slot: int) -> bool:
-	return slot==KNIFE or (slot==PISTOL and has_pistol) or (slot==CRANSH and has_cransh)
+	return slot==KNIFE or (slot==PISTOL and has_pistol)
 
 
 func holding_pistol() -> bool:
-	return selected==PISTOL or selected==CRANSH
+	return selected==PISTOL
 
 
 func select(slot: int) -> void:
@@ -134,8 +123,8 @@ func select(slot: int) -> void:
 
 func cycle(direction: int) -> void:
 	var slot := pending
-	for i in 3:
-		slot = wrapi(slot+direction,KNIFE,CRANSH+1)
+	for i in 2:
+		slot = wrapi(slot+direction,KNIFE,PISTOL+1)
 		if owns(slot):
 			select(slot)
 			return
@@ -144,9 +133,7 @@ func cycle(direction: int) -> void:
 func draw_item() -> void:
 	selected = pending
 	knife.visible = selected == KNIFE
-	talon.visible = selected == PISTOL
-	cransh.visible = selected == CRANSH
-	pistol = cransh if selected==CRANSH else talon
+	pistol.visible = selected == PISTOL
 	aim = 0.
 	if holding_pistol():
 		pistol.sights = 0.
@@ -167,13 +154,9 @@ func finish_swap() -> void:
 		select(next)
 
 func collect_pistol(slot := PISTOL) -> void:
-	if not owns(slot):
-		if slot==CRANSH:
-			has_cransh = true
-			cransh_rounds = MAGAZINE_SIZE
-		else:
-			has_pistol = true
-			talon_rounds = MAGAZINE_SIZE
+	if not has_pistol:
+		has_pistol = true
+		rounds = MAGAZINE_SIZE
 	select(slot)
 
 
@@ -222,7 +205,7 @@ func advance(delta: float) -> void:
 	if reload_time<=0:
 		return
 	reload_time = maxf(0.,duration-pistol.elapsed)
-	var seat := (.98 if inspecting_mag else .986) if selected==CRANSH else (1.22 if inspecting_mag else 1.16)
+	var seat := .98 if inspecting_mag else .986
 	var j := maxf(0.,pistol.elapsed-seat)
 	pulse = Vector2(.002,.006)*exp(-17*j)*sin(j*68) if shake_enabled else Vector2.ZERO
 	if reload_time<=0:
@@ -290,7 +273,7 @@ func carry(delta: float, body: CharacterBody3D, camera: Camera3D) -> void:
 	var blend := smoothstep(0.,1.,aim)
 	place *= 1.-blend
 	turn *= 1.-blend
-	# The Talon fire clip already supplies most of the recoil.
+	# The fire clip already supplies most of the recoil.
 	place += .18*Vector3(0, kick * .035, kick * .115)
 	turn += .18*Vector3(kick * .62, kick * .07 * kick_side, kick * .10 * kick_side)
 	hands.position = place

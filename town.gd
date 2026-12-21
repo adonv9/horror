@@ -116,13 +116,14 @@ func _ready() -> void:
 	sky.background_mode = Environment.BG_SKY
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#718ba2")
-	sky.ambient_light_energy = .046
+	sky.ambient_light_energy = .085
 	sky.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	sky.fog_enabled = true
+	sky.fog_enabled = false
 	sky.fog_light_color = Color("#071314")
-	sky.fog_density = .021
+	sky.fog_density = 0.0
 	sky.fog_sky_affect = .15
 	Mood.air(sky,true)
+	sky.adjustment_contrast = 1.035
 	if Mood.full():
 		sky.sdfgi_enabled = true
 		sky.sdfgi_cascades = 4
@@ -136,7 +137,7 @@ func _ready() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.rotation = Vector3(-.85, .65, 0)
 	moon.light_color = Color("#a3b9ba")
-	moon.light_energy = .047
+	moon.light_energy = .086
 	moon.light_cull_mask = MOONLIT
 	add_child(moon)
 
@@ -339,10 +340,6 @@ func hill_square() -> void:
 				invisible(centre+axis*side*4.78,Vector3(length,.54,.2)).basis=rot
 	for foot in [Vector3(47.06,.15,40.31),Vector3(52.5,1.36,40.31),Vector3(58.9,RISE,37.28),Vector3(69.44,RISE,37.28)]:
 		invisible(foot+Vector3.UP*2,Vector3(.22,4,.22))
-	# House lights spill onto the paving while the road beyond stays dark.
-	for p in [Vector3(72,4.46,48),Vector3(58,4.85,50.2),Vector3(56,4.46,39),Vector3(69.7,4.46,50.7)]:
-		pool(p,Color("#ffd7a3"),2.55,7.6)
-
 
 func build_block() -> void:
 	# Blender meshes follow the same 3.2 m grid as the interaction and collision map.
@@ -360,9 +357,13 @@ func build_block() -> void:
 		"Wood":scanned("dark_wooden_planks",Color("#7f6553"),.62),
 		"Shutter":scanned("green_metal_rust",Color("#44635e"),.6),
 		"Rust":scanned("rusty_metal_04",Color("#934b32"),.57),
-		"Iron":worn(Color("#323738")), "Light":glow(Color("#a78251")),
+		"Iron":worn(Color("#323738")), "Light":material(Color("#10181a")), "Pane":material(Color("#10181a")),
 		"Shadow":material(Color("#08090b")), "Water":material(Color("#172626"),.09)
 	}
+	# Keep pane edges behind the plaster reveal instead of sharing its depth.
+	for kind in ["Light","Pane"]:
+		surfaces[kind].grow = true
+		surfaces[kind].grow_amount = -.006
 	for item: MeshInstance3D in hillside.get_children():
 		var kind := item.name.get_slice("_",0)
 		if surfaces.has(kind): item.material_override=surfaces[kind]
@@ -485,20 +486,23 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 	var lot := posmod(floori((run + side.x * 2 + side.y) / 4.0) * 5 + (3 if side.y > 0 else 0) + side.x * 2 + (cell.y if side.y else cell.x), 7)
 	if shop:
 		lot = 1
-	var kit: String = BRICK if police or shop else FLATS
+	var kit: String = BRICK if police or shop or lot in [2,5] else FLATS
 	var tint: Color = [Color("#93857a"), Color("#8a6f62"), Color("#85817a"), Color("#968b78"), Color("#7b6a60"), Color("#7c8083"), Color("#6f6763")][lot]
 	tint = tint.lightened(.42)
 	if police:
 		tint = Color("#bca88c")
 	var floors := 2
-	var pick := posmod(run * 7 + cell.y * 5 + side.y * 3 + side.x, 6)
+	# Use the fixed street coordinate as a salt. On north-south roads
+	# the old expression collapsed to 12 * run, repeating the same bay.
+	var street := cell.x if side.x else cell.y
+	var pick := posmod(run * 5 + street * 3 + lot + side.x, 6)
 	var tall := floors * 3.0
 	var open := entrance or shop
 	if not open:
 		invisible(edge - normal * .2 + Vector3.UP * 2, Vector3(CELL, 4, .4) if side.x == 0 else Vector3(.4, 4, CELL))
 	var front := Transform3D(Basis(Vector3.UP, atan2(normal.x, normal.z)), edge)
 	if cell.x>0 and cell.x<28 and cell.y>=1 and cell.y<=20:
-		bay(front,abs(run+cell.x*2+cell.y*4),open or cell == locations.S,tall)
+		bay(front,abs(run*7+street*11+lot),open or cell == locations.S,tall)
 	var trim := Color("#6a655e") if kit == FLATS else Color("#8a8a86")
 	var way_up: bool = lanes[clampi(cell.y, 0, 21)][clampi(cell.x, 0, 28)] == "S"
 	if shop:
@@ -537,7 +541,7 @@ func house(cell: Vector2i, side: Vector2i) -> void:
 	else:
 		panel(front, kit, "cornice_standard_standard_01", 2.9, tint)
 		panel(front, kit, "crown_standard_standard_01", tall, trim)
-	panel(front, kit, "cornice01_standard_standard_01" if kit == BRICK else "cornice_standard_standard_01", tall - .05, trim if kit == BRICK else tint)
+
 
 
 func village_tile(roof: bool) -> ShaderMaterial:
@@ -1443,8 +1447,7 @@ func bay(f: Transform3D, n: int, open: bool, height: float) -> void:
 	var b := f.basis
 	var r := rng_larch
 	# Stained sandstone courses, drainpipes with cuffs and boarded windows.
-	for h in [3.1,height-.12]:
-		detail("stone",f*Vector3(0,h,.14),Vector3(3.2,.15,.38),b)
+	detail("stone",f*Vector3(0,3.1,.14),Vector3(3.19,.15,.38),b)
 	if n%3==0:
 		detail("iron",f*Vector3(1.38,height*.5,.34),Vector3(.13,height,.13),b)
 		for j in 4:
@@ -1462,6 +1465,9 @@ func bay(f: Transform3D, n: int, open: bool, height: float) -> void:
 					detail("iron",sheet_pos+b*Vector3(0,.15-line*.05,.004),Vector3(.29,.016,.003),b)
 	for j in range(1,int(height / 3)):
 		var y := 3*j+.26
+		if f.origin.distance_to(Vector3(22.4,0,33.6))<.01:
+			grocery_window(f)
+			continue
 		if n%4 in [1,2]:
 			detail("stone",f*Vector3(0,y,.58),Vector3(2.94,.17,1.17),b)
 			for k in 15:
@@ -1476,14 +1482,37 @@ func bay(f: Transform3D, n: int, open: bool, height: float) -> void:
 				detail("linen" if k else "blue",pos,Vector3(.75,.83,.035),b)
 				for m in 3:
 					detail("rust",pos+b*Vector3(0,-.31+m*.066,.023),Vector3(.74,.035,.01),b)
-		if (n*3+j)%7==0:
-			detail("amber",f*Vector3(0,y+.87,.13),Vector3(1.09,1.31,.04),b)
-			detail("iron",f*Vector3(0,y+.87,.17),Vector3(.06,1.34,.04),b)
-			for k in 5:
-				detail("iron",f*Vector3(0,y+1.5-k*.1,.18),Vector3(1.1,.044,.035),b)
-		elif (n+j)%4==0:
+		if (n+j)%4==0:
 			for k in 2:
 				detail("wood",f*Vector3(0,y+.8,.21+k*.07),Vector3(1.89,.16,.054),b*Basis(Vector3.BACK,.5-k*.98))
+
+# The projecting sill hides the lower body from pavement level.
+func grocery_window(f: Transform3D) -> void:
+	var b := f.basis
+	var blind := ShaderMaterial.new()
+	blind.shader=preload("res://window_blind.gdshader")
+	blind.set_shader_parameter("dirt",load("res://assets/real/tex/concrete_pavement/Diffuse.jpg"))
+	var pane := MeshInstance3D.new()
+	pane.mesh=QuadMesh.new()
+	pane.mesh.size=Vector2(1.72,1.35)
+	pane.material_override=blind
+	pane.transform=f.translated_local(Vector3(0,4.62,.31))
+	outside.add_child(pane)
+	pool(f*Vector3(.34,4.59,1.58),Color("#efd6ab"),.72,3.35)
+	for side in [-1,1]:
+		detail("wood",f*Vector3(side*.9,4.28,.59),Vector3(.1,2.26,1.18),b)
+		detail("wood",f*Vector3(side*.84,4.62,1.18),Vector3(.09,1.42,.09),b)
+		detail("iron",f*Vector3(side*.51,4.62,1.18),Vector3(.042,1.4,.08),b)
+	detail("wood",f*Vector3(0,3.55,1.13),Vector3(1.78,.82,.13),b)
+	for h in [3.15,3.96,5.32]:
+		detail("stone",f*Vector3(0,h,.64),Vector3(2.07,.105,1.34),b)
+	detail("wood",f*Vector3(0,5.12,1.18),Vector3(1.78,.049,.07),b)
+	var doll := preload("res://doll.gd").make("walk",.24)
+	doll.transform=Transform3D(b*Basis(Vector3.UP,-.48)*Basis.from_scale(Vector3.ONE*1.15),f*Vector3(-.14,3.21,.73))
+	outside.add_child(doll)
+	var shadow := material(Color("#151414"))
+	for mesh in doll.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override=shadow
 
 func pool(pos: Vector3, color: Color, strength: float, radius: float) -> void:
 	var source := OmniLight3D.new()
@@ -1722,6 +1751,10 @@ func add_supply_stand(cell: Vector2i, color: Color) -> Node3D:
 		var bracket := box(parent,f*Vector3(x,-.16,-.06),Vector3(.05,.06,.42),finish)
 		bracket.basis=f.basis*Basis(Vector3.RIGHT,-.58)
 	if not lobby:
+		# The deep imported porches sit behind the original shelf positions.
+		if cell.y==20:
+			for side in [-1,1]:
+				box(parent,f*Vector3(.34*side,-.48,-.19),Vector3(.055,.91,.055),finish).basis=f.basis
 		var back := box(parent,f*Vector3(0,.37,-.225),Vector3(.91,.72,.07),finish)
 		back.basis=f.basis
 		plate("FIRST AID" if color==Color.WHITE else "EMERGENCY",f*Vector3(0,.54,-.17),atan2(facing.x,facing.z),Color("#cfd6bb"),Vector2(.84,.19))

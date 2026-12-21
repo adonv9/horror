@@ -22,22 +22,22 @@ func run():
 	change_scene_to_file("res://main.tscn"); await process_frame; await process_frame; await physics_frame
 	await key(KEY_F1); ok("F1 opens during the intro",tools().back.visible); ok("fits the window",tools().back.get_child(0).get_rect().end.y<root.get_visible_rect().size.y)
 	await key(KEY_F1); ok("F1 closes",not tools().back.visible)
-	ok("Talon on stool",current_scene.station.pistol_pickup.get_child(0).name=="Talon")
-	ok("Talon inventory",current_scene.player.pocket.pistol.get_child(0).name=="Talon")
+	ok("Cransh on stool",current_scene.station.pistol_pickup.get_child(0).name=="Cransh")
+	ok("Cransh inventory",current_scene.player.pocket.pistol.get_child(0).name=="Cransh")
 	await press("Animation Room")
 	await press("Pistol tests  >")
 	var l=current_scene.player.loadout
 	await press("Cransh reload")
 	for i in 45: await physics_frame
-	ok("Cransh preview", l.selected==l.CRANSH and l.reload_time>0 and l.cransh.visible and not l.talon.visible)
+	ok("Cransh preview", l.selected==l.PISTOL and l.reload_time>0 and l.pistol.visible)
 	for i in 170: await physics_frame
-	ok("loaded",l.cransh_rounds==6 and l.talon_rounds==6)
+	ok("loaded",l.rounds==6)
 	await press("Play reload")
 	for i in 40: await physics_frame
-	ok("repeat preview",l.selected==l.CRANSH and l.reload_time>0)
-	await press("Talon reload")
+	ok("repeat preview",l.selected==l.PISTOL and l.reload_time>0)
+	await press("Cransh reload")
 	for i in 55: await physics_frame
-	ok("Talon preview",l.selected==l.PISTOL and l.reload_time>0 and l.talon.visible and not l.cransh.visible)
+	ok("Cransh preview",l.selected==l.PISTOL and l.reload_time>0 and l.pistol.visible)
 	unload_current_scene()
 	await process_frame
 	print("FAILED ",bad)

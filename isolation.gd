@@ -60,7 +60,7 @@ func start(session: Node) -> void:
 	spawn(Vector3(15.7,.04,-17.))
 	spawn(Vector3(-15.6,.04,-28.))
 	var kit = p.loadout
-	get_tree().root.set_meta("checkpoint", {"ward":true,"pistol":kit.has_pistol,"rounds":kit.talon_rounds,"cransh":kit.has_cransh,"cransh_rounds":kit.cransh_rounds,"reserve":kit.reserve,"medkits":p.medkits,"spares":p.spares,"battery":p.battery})
+	get_tree().root.set_meta("checkpoint", {"ward":true,"pistol":kit.has_pistol,"rounds":kit.rounds,"reserve":kit.reserve,"medkits":p.medkits,"spares":p.spares,"battery":p.battery})
 	game.story.say([["ST. ANNE’S     /     B1     •     Isolation",3.],["That’s the ward phone. Left side, under the clock.",4.]])
 	phone = sound(panels.call_box,"ring.wav",-6.)
 	phone.play()

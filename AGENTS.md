@@ -60,6 +60,7 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
+- city.gd batches dark high-rises and weathered entrances in both districts. crossing.gd uses ground-floor mesh collision. Run t_doors.gd for 29 doorway sweeps. Fog is off by default.
 - Clinical equipment uses Blender meshes in infirmary.scn placed by clinical.gd. Keep the central hall, east call points and cold drawers accessible. Three Decraniated patrols start in isolation. Keep the station ambience running and fade only the separate wind layer outdoors.
 - St. Anne’s continues through Observation 02 into isolation.gd. F1 > Hospital B1 starts the ward. Death there restarts at the lift. The two endings depend on the reply at Transfer B. t_play.gd -- 1 ward and -- 1 ward wrong lie exercise both paths. t_debug.gd checks the jump and restart.
 - Walker uses dead2 and foot plants from the walk and run clips. Run t_walker.gd for step counts and the final pose. Run t_thrust.gd for tip alignment and recovery.
@@ -68,10 +69,10 @@ Tests. The first group needs no window and can run side by side:
 - Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect. Pistol audio uses CC0 dry fire and reloads, plus original brass drops.
 - The subway exit runs through a 16 m one-way service passage. game.gd prepares Town in a separate viewport at startup. No PlatformSix process launches. The story follows seats 39 and 40. Answer two knocks once and ignore three. Use E at Observation 02 after the reply to descend.
 - Gunshots keep the chase and attack running. Knife stagger is separate. Test with t_charge.gd. Deagle ADS rotates the upper sleeve around the elbow to clear the camera.
-- Hip-fire crosshair hides throughout ADS. Deagle (Talon) uses .0352 radians and Cransh .055 to match sight height at full zoom. t_dual.gd checks both projections.
+- Cransh is the only pistol. Use 2 or the scroll wheel and aim using the iron sights. t_dual.gd now checks the two weapon slots and Cransh sight alignment.
 - The maintenance vent leads from the armory to the bridge. E climbs and W crawls. PlatformSix remains separate. Test t_armory.gd with and without -- early, -- touch and -- locker. Use t_armory_pics.gd for previews. F1 yard starts with a knife. Drag normal locker doors with LMB to hide. One doll follows up the ladder but cannot enter the duct.
-- F toggles the beam independently. B or a spare in the inventory fits a battery. 1 knife, 2 Talon, 3 Cransh. Each pistol has its own loaded magazine and shares reserve ammunition. Run t_torch.gd. At zero charge the beam goes dark.
-- DJMaesen Talon pistol and original arms in talon.scn (CC BY 4.0). Full, Quick, Fire, Idle and Inspect are baked from the FBX. The check reverses the end of Quick. The second stand holds Cransh. shared_gloves.gd maps the Talon mesh to the Cransh skeleton. Test both pickups with t_dual.gd. Run t_mag.gd, t_clips.gd, t_insertion.gd and t_sleeves.gd.
+- F toggles the beam independently. B or a spare in the inventory fits a battery. 1 knife, 2 Cransh. Run t_torch.gd. At zero charge the beam goes dark.
+- Keep talon.scn as the source for shared_gloves.gd. Cransh uses the original cransh_gallery.gd clips. Run t_mag.gd, t_clips.gd and t_dual_preview.gd.
 - In Animation Room, F1 > Pistol tests offers Auto, Full and Quick reloads with 3 shot mixes. t_mag.gd exercises previews and ammo.
 - F1 > Animation Room loads a neutral 16 x 22.4 m test space with gear. Jump again to clear creatures and refill.
 - Grip update. E handles world interactions. Tab or I opens inventory. Esc during gameplay opens pause_menu.gd with persisted master volume. The breaker adds a ground crawler. F1 flight lands on clear floor.

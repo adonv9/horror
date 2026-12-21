@@ -42,7 +42,6 @@ var gate: StaticBody3D
 var batteries: Array[Node3D] = []
 var medkits: Array[Node3D] = []
 var pistol_pickup: Node3D
-var cransh_pickup: Node3D
 var ammo_pickups: Array[Node3D] = []
 
 
@@ -54,9 +53,9 @@ func _ready() -> void:
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#8499b4")
 	sky.ambient_light_energy = 0.30
-	sky.fog_enabled = true
+	sky.fog_enabled = false
 	sky.fog_light_color = Color("#141c1b")
-	sky.fog_density = .020
+	sky.fog_density = 0.0
 	sky.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	Mood.air(sky, true)
 	var world := WorldEnvironment.new()
@@ -133,11 +132,7 @@ func add_station_objectives() -> void:
 	# On the way from the pass to the platform, before the breaker.
 	make_sign("EQUIPMENT LOCKER", at(PISTOL_CELL) + Vector3(0, 2.36, 1.43), PI, Color("#b8af98"))
 	pistol_pickup = add_supply_stand(PISTOL_CELL, Color("#9bafbc"))
-	# The same gun the player ends up holding.
-	var pistol := preload("res://pistol_prop.gd").make(false)
-	pistol_pickup.add_child(pistol)
-	cransh_pickup = station_stand(PISTOL_CELL,.88)
-	cransh_pickup.add_child(preload("res://cransh_prop.gd").make(false))
+	pistol_pickup.add_child(preload("res://cransh_prop.gd").make(false))
 	for cell: Vector2i in AMMO_CELLS:
 		var pickup := add_supply_stand(cell, Color("#a69d6e"))
 		ammo_pickups.append(pickup)

@@ -15,8 +15,8 @@ var readout := Label.new()
 var before := "play"
 var quiet: Array = []
 const Gear := preload("res://loadout.gd")
-const Talon := preload("res://pistol_gallery.gd")
-var gallery := Talon.new()
+const Cransh := preload("res://cransh_gallery.gd")
+var gallery := Cransh.new()
 var menu := HBoxContainer.new()
 var gallery_button: Button
 var playlist: Array[int] = []
@@ -101,7 +101,7 @@ func _ready() -> void:
 		b.pressed.connect(pick_hold.bind(i))
 		pose_buttons.append(b)
 	mark_hold()
-	button(menu.get_child(0), "Play Talon",face).pressed.connect(play_talon)
+	button(menu.get_child(0), "Play Cransh",face).pressed.connect(play_cransh)
 	button(menu.get_child(0), "<  Back",face).pressed.connect(show_lab.bind(false))
 	lab_button = button(lists[0], "Pistol tests  >", face)
 	lab_button.pressed.connect(show_lab.bind(true))
@@ -123,8 +123,7 @@ func _ready() -> void:
 		b.pressed.connect(choose.bind(i))
 		choices.append(b)
 	button(lab.get_child(2),"Play reload",face).pressed.connect(preview)
-	button(lab.get_child(2),"Talon reload",face).pressed.connect(preview.bind(Gear.PISTOL))
-	button(lab.get_child(2),"Cransh reload",face).pressed.connect(preview.bind(Gear.CRANSH))
+	button(lab.get_child(2),"Cransh reload",face).pressed.connect(preview)
 	button(lab.get_child(2),"<  Admin",face).pressed.connect(show_lab.bind(false))
 	lab.hide()
 	var note := Label.new()
@@ -184,7 +183,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func play_talon() -> void:
+func play_cransh() -> void:
 	playlist.assign([3,4,0,1])
 	watch(2)
 
@@ -208,8 +207,7 @@ func mark_hold() -> void:
 
 func pick_hold(i: int) -> void:
 	gallery.pose = i
-	game.player.loadout.talon.pose = i
-	game.player.loadout.cransh.pose = i
+	game.player.loadout.pistol.pose = i
 	mark_hold()
 	watch(2)
 
@@ -224,7 +222,7 @@ func show_lab(active: bool) -> void:
 	back.get_child(0).visible = not active
 	lab.visible = active
 	for i in choices.size():
-		choices[i].set_pressed_no_signal(i == Gear.style or i == Talon.sound_set+3 or (i == 6 and Gear.shake_enabled))
+		choices[i].set_pressed_no_signal(i == Gear.style or i == Cransh.sound_set+3 or (i == 6 and Gear.shake_enabled))
 		choices[i].modulate = Color("#82e9c2") if choices[i].button_pressed else Color.WHITE
 
 
@@ -232,25 +230,20 @@ func choose(i: int) -> void:
 	if i < 3:
 		Gear.style = i
 	elif i < 6:
-		Talon.sound_set = i-3
-		game.player.loadout.cransh.sound_set = i-3
+		Cransh.sound_set = i-3
 		if not gallery.actor: gallery.build()
 		gallery.actor.hide()
-		gallery.cue(8+Talon.sound_set)
+		gallery.cue(8+Cransh.sound_set)
 	else:
 		Gear.shake_enabled = not Gear.shake_enabled
 	show_lab(true)
 
 
-func preview(slot := 0) -> void:
+func preview() -> void:
 	var l = game.player.loadout
 	l.cancel_reload()
-	if not slot: slot = Gear.CRANSH if l.selected==Gear.CRANSH else Gear.PISTOL
-	l.select(slot)
-	if slot==Gear.CRANSH:
-		l.cransh_rounds = 0
-	else:
-		l.talon_rounds = 0
+	l.select(Gear.PISTOL)
+	l.rounds = 0
 	l.reserve = 60
 	review = true
 	close()
@@ -272,6 +265,7 @@ func adjust_light(value:float, index:int) -> void:
 	elif game.station.stage==3:
 		if index==1:
 			for world:WorldEnvironment in game.station.find_children("*","WorldEnvironment",true,false):
+				world.environment.fog_enabled=value>0.
 				world.environment.fog_density=value
 		else:
 			game.station.set_street_lights(value)
@@ -341,9 +335,9 @@ func go(place: String) -> void:
 		stand(game.station.at(Vector2i(9, 15)), -PI * .5)
 		return
 	if place=="yard" or game.station.stage != 3 or game.station.step == game.station.LEAVING:
-		var kit: Dictionary = {"pistol": true, "rounds": 6, "cransh": true, "cransh_rounds": 6, "reserve": 12, "spares": 2, "medkits": 1, "battery": game.player.FULL_CHARGE}
+		var kit: Dictionary = {"pistol": true, "rounds": 6, "reserve": 12, "spares": 2, "medkits": 1, "battery": game.player.FULL_CHARGE}
 		if place=="yard":
-			kit.merge({"pistol":false,"cransh":false,"rounds":0,"cransh_rounds":0,"reserve":0},true)
+			kit.merge({"pistol":false,"rounds":0,"reserve":0},true)
 			game.player.loadout.select(game.player.loadout.KNIFE)
 		get_tree().root.set_meta("checkpoint", kit)
 		game.enter_town(kit)
@@ -375,9 +369,7 @@ func give() -> void:
 	var body: Node3D = game.player
 	if not body.loadout.has_pistol:
 		body.loadout.collect_pistol()
-	body.loadout.talon_rounds = 6
-	body.loadout.has_cransh = true
-	body.loadout.cransh_rounds = 6
+	body.loadout.rounds = 6
 	body.loadout.reserve = 60
 	body.battery = body.FULL_CHARGE
 	body.spares = body.Pocket.SPARE_SLOTS

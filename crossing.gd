@@ -8,6 +8,8 @@ const START := Vector3(0,0,-80)
 const LENGTH := 96.0
 const QUAY := START + Vector3.FORWARD * LENGTH
 const HOSPITAL := QUAY + Vector3(0,0,-74.5)
+const City := preload("res://city.gd")
+var details := City.new()
 var templates := {}
 var town: Node3D
 var arrived := false
@@ -37,6 +39,7 @@ var last_call := false
 
 func setup(owner_town: Node3D) -> void:
 	town = owner_town
+	City.skyline(town,Vector3(45,0,33),72.,443)
 	var pack := BLOCKS.instantiate()
 	for child: MeshInstance3D in pack.get_children():
 		child.mesh = child.mesh.duplicate()
@@ -57,7 +60,9 @@ func setup(owner_town: Node3D) -> void:
 				_:
 					finish=original.duplicate()
 					finish.roughness=maxf(original.roughness,.68)
-					if original.emission_enabled: finish.emission_energy_multiplier=.18
+					if original.emission_enabled:
+						finish.emission_enabled=false
+						finish.albedo_color=Color("#10171c")
 			child.mesh.surface_set_material(i,finish)
 		templates[key if key else str(child.name)] = child.mesh
 	pack.free()
@@ -66,6 +71,7 @@ func setup(owner_town: Node3D) -> void:
 	row(Vector3(67.2,0,65.6),PI,[7,4,"Hotel",2],41.6)
 	row(Vector3(1.6,0,44.8),PI*.5,[6,3],22.4)
 	row(Vector3(88,0,44.8),-PI*.5,[8,4],22.4)
+	details.finish(town)
 
 func row(center: Vector3, yaw: float, ids: Array, span: float) -> void:
 	var direction := Basis(Vector3.UP,yaw)
@@ -81,12 +87,10 @@ func row(center: Vector3, yaw: float, ids: Array, span: float) -> void:
 		item.visibility_range_end = 145.
 		add_child(item)
 		item.gi_mode=GeometryInstance3D.GI_MODE_STATIC
-		if ids[i] in ["Mini_Mart","Hotel"] or (str(ids[i])=="8" and center==HOSPITAL and i==1):
-			open_lobby(item,ids[i])
-			continue
-		town.invisible(global_position+item.position-direction.z*size.z*.5+Vector3.UP*3,Vector3(width,6,size.z)).rotation.y=yaw
+		open_lobby(item,ids[i])
 
 func open_lobby(item: MeshInstance3D, kind: Variant) -> void:
+	item.set_meta("building",str(kind))
 	# Sink the raised foundation to pavement level. Keep the actual imported
 	# door opening and collision against its interior walls and furniture.
 	item.position.y = -.308
@@ -98,23 +102,29 @@ func open_lobby(item: MeshInstance3D, kind: Variant) -> void:
 		var a := faces[i]
 		var b := faces[i+1]
 		var c := faces[i+2]
-		if maxf(a.y,maxf(b.y,c.y)) < .39: continue
+		if maxf(a.y,maxf(b.y,c.y)) < .39 or minf(a.y,minf(b.y,c.y)) > 3.65: continue
 		if (b-a).cross(c-a).length_squared() < .000001: continue
-		walls.append(a)
-		walls.append(b)
-		walls.append(c)
+		walls.append(a*item.scale)
+		walls.append(b*item.scale)
+		walls.append(c*item.scale)
 	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
 	shape.set_faces(walls)
 	var solid := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	solid.add_child(collision)
-	item.add_child(solid)
+	solid.transform = item.transform.orthonormalized()
+	add_child(solid)
 	var face := item.transform.orthonormalized()
-	var door := 1.1 if str(kind)=="Mini_Mart" else .6
+	var door: float = {"1":2., "4":1.78, "6":1.01, "Mini_Mart":1.1}.get(str(kind), .6)
+	details.frontage(town,item,str(kind),door)
+	if str(kind) not in ["Mini_Mart","Hotel","8"]:
+		return
 	var room := face * Vector3(0,2.52,-door-2.2)
-	light(room,Color("#a3d4c7"),2.8,6.)
-	town.box(self,room+Vector3.UP*.45,Vector3(.78,.04,.16),town.material(Color("#c5dbd2"),1.7)).basis=face.basis
+	if (str(kind)=="Mini_Mart" and item.position.z<QUAY.z) or item.position.distance_squared_to(HOSPITAL)<1.:
+		light(room,Color("#a3d4c7"),2.8,6.)
+		town.box(self,room+Vector3.UP*.45,Vector3(.78,.04,.16),town.material(Color("#c5dbd2"),1.7)).basis=face.basis
 	if str(kind)=="8": return
 	if str(kind)=="Mini_Mart" and item.position.z < QUAY.z:
 		ward_keys = Node3D.new()
@@ -259,6 +269,7 @@ func evacuation_trail() -> void:
 
 func build_district() -> void:
 	evacuation_trail()
+	City.skyline(town,QUAY+Vector3(0,0,-40),70.,98)
 	var asphalt: Material = town.scanned("asphalt_02",Color("#878788"),.34)
 	var paving: Material = town.scanned("concrete_pavement",Color("#97918a"),.43)
 	var red: Material = town.material(Color("#c72e24"),1.35)
@@ -278,7 +289,14 @@ func build_district() -> void:
 			town.box(self,p+Vector3(-side*.65,4.7,0),Vector3(1.4,.09,.13),steel)
 			town.box(self,p+Vector3(-side*1.24,4.61,0),Vector3(.45,.09,.21),town.material(Color("#bfd7df"),1.8))
 			light(p+Vector3(-side*1.24,4.38,0),Color("#b2ccdb"),4.5,12)
-		town.invisible(QUAY+Vector3(side*13,2,-39.0),Vector3(.2,4,11))
+		# Service lane through the broken cordon. Return walls meet the rear lots.
+		for z in [-29.45,-48.55]:
+			var end_z := -25.5 if z>-39 else -52.5
+			town.box(self,QUAY+Vector3(side*35,1.62,end_z),Vector3(6,3.26,.24),paving,true)
+			town.box(self,QUAY+Vector3(side*31.88,1.62,z),Vector3(.24,3.26,7.62),paving,true)
+			var start := 23.71 if z>-39 else (31.8 if side<0 else 23.71)
+			var extent := 32.-start
+			town.box(self,QUAY+Vector3(side*(32.-extent*.5),1.62,-33.38 if z>-39 else -44.62),Vector3(extent,3.26,.24),paving,true)
 		# Seal the quay beside the bridge and the narrow gaps at each street corner.
 		town.invisible(QUAY+Vector3(side*9.15,2,-0.15),Vector3(8,4,.18))
 		for i in 5:
@@ -286,13 +304,15 @@ func build_district() -> void:
 		for z in [-1.4,-44.55]:
 			town.invisible(QUAY+Vector3(side*13,2,z),Vector3(.22,4,2.8))
 			town.prop(self,"concrete_road_barrier_02",QUAY+Vector3(side*13,0,z),1.46,Color("#8d8a82")).rotation.y=PI*.5
-		for i in 5:
+		for i in [0,1,3,4]:
 			var barrier := QUAY+Vector3(side*13,0,-34.5-i*2.22)
+			town.invisible(barrier+Vector3.UP*.43,Vector3(.5,.86,2.22))
 			town.prop(self,"concrete_road_barrier_02",barrier,1.38,Color("#8d8a82")).rotation.y=PI*.5
 	for car in [[-6.7,-11.5,.12,1],[7.6,-24.5,-.25,0],[-7.,-41.5,.43,2],[6.,-61.5,-.17,1]]:
 		place_car(QUAY+Vector3(car[0],0,car[1]),car[2],car[3])
 	var entry := HOSPITAL
 	row(entry,0,[8,8,8],34.)
+	details.finish(town)
 	town.box(self,entry+Vector3(0,3.48,2.1),Vector3(10,.27,4.5),steel)
 	for x in [-4.6,4.6]:
 		town.box(self,entry+Vector3(x,1.7,4),Vector3(.25,3.4,.25),steel,true)

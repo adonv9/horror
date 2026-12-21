@@ -225,15 +225,16 @@ func enter_town(saved := {}) -> void:
 		change_level(Town.new())
 	var kit := player.loadout
 	if saved.is_empty():
-		saved = {"pistol": kit.has_pistol, "rounds": kit.talon_rounds, "cransh": kit.has_cransh, "cransh_rounds": kit.cransh_rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
+		saved = {"pistol": kit.has_pistol, "rounds": kit.rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
 		get_tree().root.set_meta("checkpoint", saved)
 	else:
 		has_card = true
-		kit.has_pistol = saved.pistol
-		kit.talon_rounds = saved.rounds
-		kit.has_cransh = saved.get("cransh",false)
-		kit.cransh_rounds = saved.get("cransh_rounds",0)
-		kit.reserve = saved.reserve
+		# Older checkpoints can carry both weapons. Keep the Cransh magazine
+		# and move any Talon ammunition into the shared reserve.
+		var old_cransh: bool = saved.get("cransh",false)
+		kit.has_pistol = saved.pistol or old_cransh
+		kit.rounds = saved.cransh_rounds if old_cransh else saved.rounds
+		kit.reserve = saved.reserve + (saved.rounds if old_cransh and saved.pistol else 0)
 		player.spares = saved.spares
 		player.medkits = saved.get("medkits", 0)
 	player.battery = saved.battery
@@ -344,7 +345,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if mode != "play":
 		return
-	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2,KEY_3]:
+	if player.pocket.raised and event.physical_keycode in [KEY_1,KEY_2]:
 		toggle_pocket()
 	match event.physical_keycode:
 		KEY_F:
@@ -366,8 +367,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.loadout.select(Player.Loadout.KNIFE)
 		KEY_2:
 			player.loadout.select(Player.Loadout.PISTOL)
-		KEY_3:
-			player.loadout.select(Player.Loadout.CRANSH)
 		KEY_G:
 			player.loadout.reload()
 
@@ -387,7 +386,7 @@ func use_item() -> void:
 	if player.pocket.inspecting:
 		player.pocket.inspect(false)
 		return
-	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL, "cransh": Player.Loadout.CRANSH}
+	var slots := {"knife": Player.Loadout.KNIFE, "pistol": Player.Loadout.PISTOL}
 	var id := player.pocket.hovered
 	if slots.has(id):
 		player.loadout.select(slots[id])
@@ -471,7 +470,7 @@ func prompt() -> String:
 	if powered and not gate_open and aiming_at(station.markers.X):
 		return "[E]  Open gate" if released else objective()
 	var slot := pistol_target()
-	if slot: return "[E]  Take Cransh pistol" if slot==Player.Loadout.CRANSH else "[E]  Take Talon pistol"
+	if slot: return "[E]  Take Cransh pistol"
 	for pack in station.ammo_pickups:
 		if pack.visible and aiming_at(pack):
 			return "[E]  Take ammunition"
@@ -510,10 +509,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode != "play":
 		return
-	for pickup: Node3D in [station.pistol_pickup,station.cransh_pickup]:
-		if not pickup or not pickup.visible: continue
+	var weapon_stand: Node3D = station.pistol_pickup
+	if weapon_stand and weapon_stand.visible:
 		# Only hide the model. The marker stays available for interaction tests.
-		var gun := pickup.get_child(0) as Node3D
+		var gun := weapon_stand.get_child(0) as Node3D
 		var eye := player.camera.global_position
 		var sight := PhysicsRayQueryParameters3D.create(eye,gun.global_position,5)
 		gun.visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
@@ -655,7 +654,7 @@ func _process(_delta: float) -> void:
 	var charge := player.battery / Player.FULL_CHARGE
 	player.pocket.sync(charge, player.spares, has_card, player.torch.visible)
 	player.pocket.sync_medkits(player.medkits, health < FULL_HEALTH)
-	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.talon_rounds, player.loadout.reserve, player.loadout.has_cransh, player.loadout.cransh_rounds)
+	player.pocket.sync_gear(player.loadout.has_pistol, player.loadout.rounds, player.loadout.reserve)
 	player.loadout.update_fill(player.torch.visible)
 
 
@@ -704,8 +703,7 @@ func interact() -> bool:
 	var slot := pistol_target()
 	if slot:
 		player.loadout.collect_pistol(slot)
-		var pickup := station.cransh_pickup if slot==Player.Loadout.CRANSH else station.pistol_pickup
-		pickup.hide()
+		station.pistol_pickup.hide()
 		return true
 	for pickup in station.ammo_pickups:
 		if pickup.visible and aiming_at(pickup):
@@ -822,15 +820,8 @@ func chip(eye: Vector3, forward: Vector3) -> void:
 
 
 func pistol_target() -> int:
-	var slot := 0
-	var closest := -1.
-	for pickup: Node3D in [station.pistol_pickup,station.cransh_pickup]:
-		if not pickup or not pickup.visible or not aiming_at(pickup): continue
-		var alignment := player.camera.global_position.direction_to(pickup.global_position).dot(-player.camera.global_basis.z)
-		if alignment>closest:
-			closest = alignment
-			slot = Player.Loadout.PISTOL if pickup==station.pistol_pickup else Player.Loadout.CRANSH
-	return slot
+	var pickup := station.pistol_pickup
+	return Player.Loadout.PISTOL if pickup and pickup.visible and aiming_at(pickup) else 0
 
 
 func aiming_at(marker: Node3D) -> bool:
@@ -882,8 +873,7 @@ func set_mode(value: String) -> void:
 	station.dressing.pause_effects(mode != "play")
 	wounds.pulse.stream_paused = mode != "play"
 	player.enabled = mode == "play" and not (station.stage == 3 and station.yard.climb >= 0.)
-	for gun in [player.loadout.talon,player.loadout.cransh]:
-		for sound in gun.sources: sound.stream_paused = not player.enabled
+	for sound in player.loadout.pistol.sources: sound.stream_paused = not player.enabled
 	underscore.stream_paused = mode != "play"
 	chase.stream_paused = mode != "play"
 	if mode in ["dead","won","transition"]:

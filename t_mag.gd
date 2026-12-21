@@ -22,8 +22,8 @@ func run():
 	change_scene_to_file("res://main.tscn"); await process_frame; await process_frame; await physics_frame
 	await key(KEY_F1); ok("F1 opens during the intro",tools().back.visible); ok("fits the window",tools().back.get_child(0).get_rect().end.y<root.get_visible_rect().size.y)
 	await key(KEY_F1); ok("F1 closes",not tools().back.visible)
-	ok("Talon on stool",current_scene.station.pistol_pickup.get_child(0).name=="Talon")
-	ok("Talon inventory",current_scene.player.pocket.pistol.get_child(0).name=="Talon")
+	ok("Cransh on stool",current_scene.station.pistol_pickup.get_child(0).name=="Cransh")
+	ok("Cransh inventory",current_scene.player.pocket.pistol.get_child(0).name=="Cransh")
 	await press("Animation Room")
 	await press("Pistol tests  >")
 	var l=current_scene.player.loadout
@@ -37,7 +37,7 @@ func run():
 				if l.reload_time>0 and l.reload_time/l.duration<.48:
 					break
 			ok("choices",l.pistol.which==(1 if a==2 else 0) and l.pistol.sound_set==b and l.reload_time>0)
-			ok("mag visible",l.pistol.magazine.is_visible_in_tree())
+			ok("mag visible",l.pistol.actor.is_visible_in_tree() and l.pistol.mag_id>=0)
 			for i in 90:
 				await physics_frame
 				if l.reload_time<=0:break
@@ -62,7 +62,7 @@ func run():
 	hold.pressed=true
 	Input.parse_input_event(hold)
 	for i in 85:await physics_frame
-	ok("hold R inspects",l.inspecting_mag and l.hold_mag and is_equal_approx(l.pistol.elapsed,1.02))
+	ok("hold R inspects",l.inspecting_mag and l.hold_mag and is_equal_approx(l.pistol.elapsed,l.pistol.CHECK_TIME))
 	hold=hold.duplicate()
 	hold.pressed=false
 	Input.parse_input_event(hold)
@@ -76,12 +76,12 @@ func run():
 	ok("flash ends",not l.pistol.fx.flame.visible)
 	l.pistol.sights=1.
 	l.pistol.play_clip(2)
-	var front=l.pistol.last_frame*Vector3(0,.1104,.09)
-	var rear=l.pistol.last_frame*Vector3(0,.1104,-.07)
+	var front=l.pistol.last_frame*Vector3(0,.054,.09)
+	var rear=l.pistol.last_frame*Vector3(0,.054,-.07)
 	var camera=current_scene.player.camera
 	var ray=camera.global_basis.inverse()*l.pistol.aim_direction(camera)
-	var y=front.y/(-front.z*tan(deg_to_rad(camera.fov)*.5))
-	ok("sight",abs(front.x)<.001 and front.normalized().distance_to(rear.normalized())<.001 and y<-.042 and y>-.047)
+	var y=front.y/(-front.z*tan(deg_to_rad(77.)*.5))
+	ok("sight",abs(front.x)<.001 and front.normalized().distance_to(rear.normalized())<.001 and abs(y+.069)<.001)
 	ok("ray matches sight",abs(ray.y/(-ray.z*tan(deg_to_rad(camera.fov)*.5))-y)<.001)
 	l.rounds=0
 	ok("dry click",l.attack()==0 and l.pistol.sources[5].playing and not l.pistol.fx.flame.visible)
