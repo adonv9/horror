@@ -81,7 +81,7 @@ func run():
 	var camera=current_scene.player.camera
 	var ray=camera.global_basis.inverse()*l.pistol.aim_direction(camera)
 	var y=front.y/(-front.z*tan(deg_to_rad(camera.fov)*.5))
-	ok("sight",abs(front.x)<.001 and front.normalized().distance_to(rear.normalized())<.001 and y<-.093 and y>-.107)
+	ok("sight",abs(front.x)<.001 and front.normalized().distance_to(rear.normalized())<.001 and y<-.042 and y>-.047)
 	ok("ray matches sight",abs(ray.y/(-ray.z*tan(deg_to_rad(camera.fov)*.5))-y)<.001)
 	l.rounds=0
 	ok("dry click",l.attack()==0 and l.pistol.sources[5].playing and not l.pistol.fx.flame.visible)

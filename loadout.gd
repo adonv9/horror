@@ -4,7 +4,8 @@ const Station := preload("res://station.gd")
 
 
 const KNIFE := 1
-const PISTOL := 2
+const PISTOL := 2 # Talon
+const CRANSH := 3
 const MAGAZINE_SIZE := 6
 const AMMO_PACK := 6
 const WEAPON_POSE := Vector3(0.250, -0.205, -0.560)
@@ -20,14 +21,23 @@ var pending := KNIFE
 var swapping := false
 var selected := KNIFE
 var has_pistol := false
-var rounds := 0
+var has_cransh := false
+var talon_rounds := 0
+var cransh_rounds := 0
+var rounds: int:
+	get: return cransh_rounds if selected==CRANSH else talon_rounds
+	set(value):
+		if selected==CRANSH: cransh_rounds=value
+		else: talon_rounds=value
 var reserve := 0
 var cooldown := 0.0
 var reload_time := 0.0
 var inspecting_mag := false
 var hold_mag := false
 var knife: Node3D
-var pistol := preload("res://pistol_gallery.gd").new()
+var talon := preload("res://pistol_gallery.gd").new()
+var cransh := preload("res://cransh_gallery.gd").new()
+var pistol = talon
 var hands := Node3D.new()
 
 # Springs that make the hands lag, bob and kick instead of sitting still.
@@ -89,15 +99,23 @@ func _ready() -> void:
 	add_child(edge_light)
 	audio.volume_db = -16.0
 	add_child(audio)
-	hands.add_child(pistol)
-	# Cancel the legacy knife rig's rest offset, retaining swap and sway.
-	pistol.transform = transform.affine_inverse()
-	pistol.play_clip(2)
-	pistol.hide()
+	for gun in [talon,cransh]:
+		hands.add_child(gun)
+		gun.transform = transform.affine_inverse()
+		gun.play_clip(2)
+		gun.hide()
+
+
+func owns(slot: int) -> bool:
+	return slot==KNIFE or (slot==PISTOL and has_pistol) or (slot==CRANSH and has_cransh)
+
+
+func holding_pistol() -> bool:
+	return selected==PISTOL or selected==CRANSH
 
 
 func select(slot: int) -> void:
-	if slot not in [KNIFE,PISTOL] or (slot == PISTOL and not has_pistol):
+	if not owns(slot):
 		return
 	if slot == pending:
 		return
@@ -108,21 +126,30 @@ func select(slot: int) -> void:
 	cancel_reload()
 	if motion:
 		motion.kill()
-	if selected==PISTOL: pistol.cue(7)
+	if holding_pistol(): pistol.cue(7)
 	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	motion.tween_property(self,"position",Vector3(.24,-.66,-.46),.14)
 	motion.parallel().tween_property(self,"rotation",Vector3(-.55,.14,.32),.14)
 	motion.tween_callback(draw_item)
 
-func cycle(_direction: int) -> void:
-	if has_pistol:
-		select(KNIFE if pending == PISTOL else PISTOL)
+func cycle(direction: int) -> void:
+	var slot := pending
+	for i in 3:
+		slot = wrapi(slot+direction,KNIFE,CRANSH+1)
+		if owns(slot):
+			select(slot)
+			return
+
 
 func draw_item() -> void:
 	selected = pending
 	knife.visible = selected == KNIFE
-	pistol.visible = selected == PISTOL
-	if selected==PISTOL:
+	talon.visible = selected == PISTOL
+	cransh.visible = selected == CRANSH
+	pistol = cransh if selected==CRANSH else talon
+	aim = 0.
+	if holding_pistol():
+		pistol.sights = 0.
 		pistol.play_clip(2)
 		pistol.cue(6)
 	else:
@@ -139,10 +166,15 @@ func finish_swap() -> void:
 		pending = selected
 		select(next)
 
-func collect_pistol() -> void:
-	has_pistol = true
-	rounds = MAGAZINE_SIZE
-	select(PISTOL)
+func collect_pistol(slot := PISTOL) -> void:
+	if not owns(slot):
+		if slot==CRANSH:
+			has_cransh = true
+			cransh_rounds = MAGAZINE_SIZE
+		else:
+			has_pistol = true
+			talon_rounds = MAGAZINE_SIZE
+	select(slot)
 
 
 func collect_ammo() -> void:
@@ -150,7 +182,7 @@ func collect_ammo() -> void:
 
 
 func reload() -> void:
-	if swapping or selected != PISTOL or reload_time > 0.0 or rounds >= MAGAZINE_SIZE or reserve == 0:
+	if swapping or not holding_pistol() or reload_time > 0.0 or rounds >= MAGAZINE_SIZE or reserve == 0:
 		return
 	var full := style == 1 or (style == 0 and rounds == 0)
 	pistol.play_clip(0 if full else 1)
@@ -159,7 +191,7 @@ func reload() -> void:
 
 
 func check_mag() -> void:
-	if selected != PISTOL or swapping or not has_pistol or reload_time > 0: return
+	if not holding_pistol() or swapping or reload_time > 0: return
 	inspecting_mag=true
 	hold_mag=true
 	pistol.inspect()
@@ -181,7 +213,7 @@ func advance(delta: float) -> void:
 	cooldown = maxf(0.0,cooldown-delta)
 	if selected == KNIFE or blade_player.current_animation != "Idle":
 		blade_player.advance(delta)
-	if selected != PISTOL:
+	if not holding_pistol():
 		return
 	pistol.sights = smoothstep(0.,1.,aim)
 	if reload_time<=0:
@@ -190,7 +222,8 @@ func advance(delta: float) -> void:
 	if reload_time<=0:
 		return
 	reload_time = maxf(0.,duration-pistol.elapsed)
-	var j := maxf(0.,pistol.elapsed-(1.22 if inspecting_mag else 1.16))
+	var seat := (.98 if inspecting_mag else .986) if selected==CRANSH else (1.22 if inspecting_mag else 1.16)
+	var j := maxf(0.,pistol.elapsed-seat)
 	pulse = Vector2(.002,.006)*exp(-17*j)*sin(j*68) if shake_enabled else Vector2.ZERO
 	if reload_time<=0:
 		pulse = Vector2.ZERO
@@ -203,7 +236,7 @@ func advance(delta: float) -> void:
 
 
 func attack() -> int:
-	if swapping or cooldown > 0.0 or (selected == PISTOL and reload_time > 0.0):
+	if swapping or cooldown > 0.0 or (holding_pistol() and reload_time > 0.0):
 		return 0
 	if selected == KNIFE:
 		slash()
@@ -252,7 +285,7 @@ func carry(delta: float, body: CharacterBody3D, camera: Camera3D) -> void:
 	# Running drops the hands and turns them across you.
 	place += Vector3(-.035, -.060, .030) * hurry
 	turn += Vector3(-.16, .34, .16) * hurry
-	var sighting: bool = selected == PISTOL and not swapping and reload_time <= 0 and not body.pocket.raised and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var sighting: bool = holding_pistol() and not swapping and reload_time <= 0 and not body.pocket.raised and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	aim = move_toward(aim, 1. if sighting else 0., delta * 5.6)
 	var blend := smoothstep(0.,1.,aim)
 	place *= 1.-blend

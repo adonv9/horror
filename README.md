@@ -30,7 +30,8 @@ With Godot available on the command line, run `godot --path .` from the project 
 | E | Pick up, read or interact |
 | Mouse wheel | Cycle owned items in either direction and lower the inventory |
 | 1 | Equip the knife |
-| 2 | Equip the pistol after finding it |
+| 2 | Equip the Talon after finding it |
+| 3 | Equip the Cransh after finding it |
 | G | Reload the pistol |
 | Tab or I | Raise or lower your inventory |
 | F | Toggle the flashlight without changing weapons |
@@ -44,7 +45,7 @@ With Godot available on the command line, run `godot --path .` from the project 
 | F1 or F10 | Test menu: jump to places, spawn monsters, fly (not in released builds) |
 | Enter | Resume after pausing, or restart after the run ends |
 
-You start with a knife. Find the pistol in the equipment locker on the way to the platform, with ammunition nearby. Each ammo box adds six spare rounds.
+You start with a knife. Find the Talon and Cransh on separate stools in the equipment locker on the way to the platform. Each keeps its own magazine. Ammo boxes add six rounds to their shared reserve.
 
 A full battery lasts about 130 seconds with the flashlight on. Look for battery packs on stands throughout the station. Pick up a pack with **E** and carry up to three. The four lights in the inventory indicate its remaining charge. Medkits are green tins on stands. Carry up to two. Each restores three of your five health marks after about a second. There are three in the station and three around Larch Street. For asset information, see [Credits](CREDITS.md).
 

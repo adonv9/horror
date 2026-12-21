@@ -68,6 +68,9 @@ Original Blender environments, stage scripts, baked lighting and dialogue for La
 
 ## Pistol and audio
 
+The dual-pistol build retargets the DJMaesen Talon arm mesh and survivor glove material to the Cransh animation tracks. Both original pistol models are selectable.
+
+
 - [FPS pistol animations](https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d) by Cransh, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original glTF and textures via [ZERO_FRAME](https://github.com/xssl9/ZERO_FRAME/tree/HEAD/assets/weapons/pistol). Adjusted camera framing and grip angle, retargeted wrist and finger motion onto the Last Service arm meshes, added timed audio in Godot.
 - [Cozy Firearms SFX by Spaceyyy](https://hiimspaceyyy.itch.io/cozy-firearms-sfx). Edited, trimmed and mixed for gunfire, handling and impact effects under the included license (assets/cransh/sfx/LICENSE.txt). Do not redistribute as standalone sound assets.
 

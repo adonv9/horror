@@ -44,6 +44,7 @@ func run():
 	for q in [["Street",Vector2i(13,20)],["Police station",Vector2i(13,7)],["Grocery",Vector2i(7,10)],["Back yard door",Vector2i(16,4)]]:
 		await press(q[0]); g=current_scene; ok(q[0]+" "+str(g.station.cell_at(g.player.position)),g.mode=="play" and g.station.stage==3 and g.station.cell_at(g.player.position)==q[1])
 	ok("yard door unlocks",g.station.step==g.station.HUNTED)
+	ok("yard without firearms",not g.player.loadout.has_pistol and not g.player.loadout.has_cransh)
 	await press("Show speed"); await key(KEY_F1); await process_frame; ok("speed shown: "+tools().readout.text,tools().readout.visible)
 	await press("Platform"); for i in 10: await physics_frame
 	g=current_scene; ok("back down to the platform",g.mode=="play" and g.station.stage==1 and g.station.cell_at(g.player.position)==Vector2i(9,15))

@@ -121,4 +121,3 @@ func take_damage(amount: int) -> void:
 		contact.stop()
 		animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		animation.play("Death",.12)
-

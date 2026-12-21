@@ -195,6 +195,12 @@ func cross(game: Node) -> void:
 		light(START+Vector3(-3.2,y+4,-z),Color("#98bfd9"),2.1,11.)
 	evacuation(profile)
 	build_district()
+	# Release the vent controls and return to normal first-person movement.
+	town.yard.climb = -1.
+	game.player.camera.h_offset = 0.
+	game.player.camera.position.y = 1.57
+	game.player.enabled = true
+	game.player.loadout.show()
 	game.player.position = START+Vector3(0,2.3,-4)
 	game.player.rotation.y = 0.
 	game.player.camera.rotation.x = 0.

@@ -1161,7 +1161,7 @@ func _process(delta: float) -> void:
 		girl.tick(delta)
 	elif girl.out and not girl.dead:
 		girl.vanish(99)
-	if step == LEAVING:
+	if step == LEAVING and not crossing.arrived:
 		yard.tick(delta, game_node)
 
 
@@ -1219,7 +1219,7 @@ func read(id: String, _game: Node) -> void:
 
 func objective() -> String:
 	if crossing.arrived: return crossing.objective()
-	if step == LEAVING: return "Escape through the yard."
+	if step == LEAVING: return "Escape through the armory. Find the ladder to the maintenance vent."
 	if step == HUNTED: return "Unlock the back door past the front desk."
 	if step == DARK: return "Find the keys on the cell floor."
 	if step >= RINGING: return "Answer the police phone in the back office."

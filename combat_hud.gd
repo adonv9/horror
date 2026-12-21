@@ -37,20 +37,22 @@ func _draw() -> void:
 	draw_string(font, Vector2(39, bottom + 19), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#df6962"))
 	draw_string(font, Vector2(70, bottom + 19), "↟", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#c5d3d5"))
 	var kit = game.player.loadout
-	if kit.selected != kit.PISTOL or kit.swapping or not kit.has_pistol:
+	if not kit.holding_pistol() or kit.swapping:
 		return
-	var center := view * .5
-	var ink := Color("#d9e3debb")
-	for offset in [Vector2(-9, 0), Vector2(5, 0)]:
-		draw_rect(Rect2(center + offset, Vector2(4, 1)), ink)
-	for offset in [Vector2(0, -9), Vector2(0, 5)]:
-		draw_rect(Rect2(center + offset, Vector2(1, 4)), ink)
+	if kit.aim == 0. and kit.pistol.sights == 0.:
+		var center := view * .5
+		var ink := Color("#d9e3debb")
+		for offset in [Vector2(-9, 0), Vector2(5, 0)]:
+			draw_rect(Rect2(center + offset, Vector2(4, 1)), ink)
+		for offset in [Vector2(0, -9), Vector2(0, 5)]:
+			draw_rect(Rect2(center + offset, Vector2(1, 4)), ink)
 	var icon := Vector2(view.x - 83, bottom - 56)
 	draw_rect(Rect2(icon, Vector2(27, 24)), Color("#342d27"))
 	draw_rect(Rect2(icon + Vector2(3, 3), Vector2(21, 17)), Color("#7f7060"))
 	draw_rect(Rect2(icon, Vector2(27, 24)), Color("#aeb4ac"), false, 1.0)
 	for slot in 3:
 		draw_rect(Rect2(icon + Vector2(6 + slot * 6, 6), Vector2(3, 11)), Color("#bba46d"))
+	draw_string(font, Vector2(view.x-100,bottom-64),"Talon" if kit.selected==kit.PISTOL else "Cransh",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
 	var ammo := "%02d / %02d" % [kit.rounds, kit.reserve]
 	draw_string(font, Vector2(view.x - 100, bottom - 8), ammo, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfd9"))
 	if kit.inspecting_mag and kit.pistol.elapsed>=.35 and kit.pistol.elapsed<.99:
