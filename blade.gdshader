@@ -27,10 +27,10 @@ void fragment() {
 	float brushed = noise(rest.xy*vec2(1500.,70.));
 	float pits = smoothstep(.66,.86,noise(rest.xy*420.)*.6+noise(rest.xy*980.)*.4);
 	float stain = smoothstep(.42,.78,noise(rest.xy*vec2(46.,30.)+3.))*(1.-smoothstep(.05,.20,rest.y));
-	vec3 steel = mix(vec3(dot(tint,vec3(.33))),tint,.45)*(.74+.14*brushed);
+	vec3 steel = mix(vec3(dot(tint,vec3(.33))),tint,.45)*(.46+.16*brushed);
 	steel = mix(steel,vec3(.13,.085,.055),pits*.45);
 	ALBEDO = mix(steel,vec3(.095,.024,.015),stain*.66);
 	METALLIC = .48*(1.-pits)*(1.-stain);
-	ROUGHNESS = clamp(.27+.22*brushed+.4*pits+.25*stain,0.,1.);
-	SPECULAR = .72;
+	ROUGHNESS = clamp(.52+.21*brushed+.4*pits+.25*stain,0.,1.);
+	SPECULAR = .29;
 }

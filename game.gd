@@ -10,6 +10,7 @@ var station := Station.new()
 var player := Player.new()
 var creatures: Array[Stalker] = []
 var ambience := AudioStreamPlayer.new()
+var wind := AudioStreamPlayer.new()
 var sound_rng := RandomNumberGenerator.new()
 var last_sole := -1
 var underscore := AudioStreamPlayer.new()
@@ -18,6 +19,8 @@ var steps := AudioStreamPlayer.new()
 var mode := "play"
 var has_card := false
 var powered := false
+var counted := false
+var released := false
 var gate_open := false
 const FULL_HEALTH := 5
 const MEDKIT_HEALS := 3
@@ -44,6 +47,18 @@ var attack_requested := false
 var interaction_requested := false
 
 
+var street_cache: SubViewport
+var prepared_town: Station
+
+func prepare_street() -> void:
+	street_cache = SubViewport.new()
+	street_cache.own_world_3d = true
+	street_cache.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	street_cache.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(street_cache)
+	prepared_town = Town.new()
+	street_cache.add_child(prepared_town)
+
 func _ready() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	add_child(pause_menu)
@@ -61,6 +76,12 @@ func _ready() -> void:
 	if ambience.stream:
 		ambience.stream.loop = true
 	add_child(ambience)
+	var outside := preload("res://assets/real/sound/wind.wav")
+	outside.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	outside.loop_end = roundi(outside.get_length()*outside.mix_rate)
+	wind.stream = outside
+	wind.volume_db = -60.
+	add_child(wind)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(wounds)
@@ -106,6 +127,7 @@ func _ready() -> void:
 	brightness.apply(station)
 	set_mode("wake")
 	if not get_tree().root.has_meta("checkpoint"):
+		prepare_street()
 		warm_up([Vector2i(1, 1), Vector2i(5, 3), Vector2i(7, 7), Vector2i(1, 10), Vector2i(3, 13), Vector2i(4, 16), Vector2i(12, 16), Vector2i(15, 2), Vector2i(17, 9)])
 	if OS.is_debug_build():
 		var tools := Debug.new()
@@ -148,18 +170,6 @@ func finish_intro() -> void:
 func spawn_station_creatures() -> void:
 	spawn_creature(station.locations.A, [Vector2i(1, 11), Vector2i(5, 9), Vector2i(7, 11)], 0)
 	spawn_creature(station.locations.T, [Vector2i(9, 13), Vector2i(13, 11), Vector2i(17, 7)], 1)
-	spawn_creature(
-		Vector2i(3, 8), [Vector2i(1, 7), Vector2i(1, 3), Vector2i(5, 5), Vector2i(3, 7), Vector2i(1, 11)],
-		1, PI
-	)
-	creatures[-1].active = true
-	creatures[-1].show()
-	spawn_creature(
-		Vector2i(17, 7), [Vector2i(17, 3), Vector2i(13, 1), Vector2i(15, 5), Vector2i(13, 11), Vector2i(12, 13)],
-		1
-	)
-	creatures[-1].active = true
-	creatures[-1].show()
 
 
 # Swap the whole level and put the player at its start.
@@ -187,6 +197,8 @@ func change_level(next: Station) -> void:
 	if player.pocket.raised:
 		toggle_pocket()
 	powered = false
+	counted = false
+	released = false
 	gate_open = false
 
 
@@ -200,8 +212,17 @@ func warm_up(cells: Array) -> void:
 # Dying in the street or the police station restarts from here.
 func enter_town(saved := {}) -> void:
 	var first := saved.is_empty()
-	change_level(Town.new())
-	warm_up([Vector2i(13, 20), Vector2i(13, 9), Vector2i(5, 8), Vector2i(8, 12), Vector2i(13, 4), Vector2i(11, 1), Vector2i(24, 9), Vector2i(20, 12), Vector2i(2, 16)])
+	var offset := player.position-station.at(station.locations.X) if first else Vector3.ZERO
+	var facing := player.rotation
+	var look := player.camera.rotation
+	var movement := player.velocity
+	if prepared_town:
+		street_cache.remove_child(prepared_town)
+		change_level(prepared_town)
+		prepared_town = null
+		street_cache.queue_free()
+	else:
+		change_level(Town.new())
 	var kit := player.loadout
 	if saved.is_empty():
 		saved = {"pistol": kit.has_pistol, "rounds": kit.rounds, "reserve": kit.reserve, "spares": player.spares, "medkits": player.medkits, "battery": maxf(player.battery, Player.FULL_CHARGE * .4)}
@@ -218,20 +239,22 @@ func enter_town(saved := {}) -> void:
 	dressing_left = 0.0
 	wounds.hp = health
 	wounds.queue_redraw()
-	ambience.stream = preload("res://assets/real/sound/wind.wav")
-	ambience.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	ambience.stream.loop_end = 12 * 44100
-	ambience.play()
+	# Keep the train rumble running across the gate. Wind is a separate layer.
+	if not saved.get("ward",false): wind.play()
 	player.velocity = Vector3.ZERO
 	player.rotation.y = 0
 	station.arrive(self)
 	if first:
-		play_scene(story.street(station), func() -> void:
-			player.loadout.show()
-			set_mode("play")
-			station.greet())
+		player.position += offset+Vector3.BACK*(station.PASSAGE_LENGTH+3.2)
+		player.rotation = facing
+		player.camera.rotation = look
+		player.velocity = movement
+	player.reset_physics_interpolation()
+	player.loadout.show()
+	set_mode("play")
+	if saved.get("ward",false):
+		station.crossing.enter_ward(self)
 	else:
-		set_mode("play")
 		station.greet()
 
 
@@ -240,6 +263,8 @@ func spawn_creature(cell: Vector2i, route: Array[Vector2i], variant: int, facing
 	creature.station = station
 	creature.route = route
 	creature.variant = variant
+	if variant == 0:
+		creature.walker_died.connect(on_walker_died)
 	creature.position = station.at(cell)
 	creature.rotation.y = facing
 	if variant != Stalker.CEILING_ZOMBIE:
@@ -402,9 +427,20 @@ func recharge() -> void:
 func can_charge() -> bool:
 	return player.battery < Player.FULL_CHARGE-.5 and player.spares > 0
 
+func objective() -> String:
+	if station.stage == 3:
+		return station.objective()
+	if not has_card: return "Find Ines’s pass in the mess room."
+	if not powered: return "Reset the breaker on Platform 04."
+	if not counted: return "Platform 04 • Check the list on the wall at the opposite end from the breaker."
+	if not released: return "Ticket hall • Sign the release at the barred window."
+	return "Take the north gate to Larch Street."
+
+
 func prompt() -> String:
 	if player.pocket.raised:
-		return player.pocket.caption()
+		var label := player.pocket.caption()
+		return objective() if label == "[Tab]  Close" else label
 	if locker and (locker.grip or locker.dragging):
 		var direction := locker.drag_sign if locker.dragging else locker.open_sign(player.camera)
 		var opening := locker.angle < .84
@@ -421,9 +457,11 @@ func prompt() -> String:
 			return line
 	for id in station.notes:
 		if aiming_at(station.notes[id]):
+			if id == "roll": return "[E]  Check passenger list" if powered else "No train yet. Reset the breaker."
+			if id == "release": return "[E]  Sign gate release" if counted else objective()
 			return "[E]  Read note"
 	if powered and not gate_open and aiming_at(station.markers.X):
-		return "[E]  Open gate"
+		return "[E]  Open gate" if released else objective()
 	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
 		return "[E]  Take pistol"
 	for pack in station.ammo_pickups:
@@ -495,23 +533,16 @@ func _physics_process(delta: float) -> void:
 		if not player.pocket.raised:
 			attack()
 	hint.text = prompt()
-	if gate_open and station.stage < 3 and player.position.z < station.at(station.locations.X).z - 1.8:
-		set_mode("transition")
+	if gate_open and station.stage < 3 and player.position.z < station.at(station.locations.X).z - 5.2:
 		enter_town.call_deferred()
 		return
-	if station.stage == 3 and station.finished(player):
+	if station.stage == 3 and station.finished(player,delta):
 		get_tree().root.remove_meta("checkpoint")
 		set_mode("won")
-		if DisplayServer.get_name() != "headless" and OS.has_feature("editor") and FileAccess.file_exists("res://PlatformSix/project.godot"):
-			story.finish("02:18\n\nA phone rings beyond the yard.")
-			get_tree().create_timer(2.0).timeout.connect(continue_to_dispatch)
-			return
-		story.finish(story.ENDING)
-		get_tree().create_timer(4.2).timeout.connect(func() -> void:
-			if mode == "won":
-				pickup_sound.stream = Stalker.WHISPERS[Sound.DOLL]
-				pickup_sound.play())
+		story.finish(station.crossing.ward.ending())
 		return
+	if station.stage==3 and station.crossing.answer_time>0.: return
+	if station.stage==3 and station.crossing.ward and station.crossing.ward.phase==station.crossing.ward.SAFE: return
 	if not Debug.on.calm:
 		nursery.tick(delta)
 	var danger := false
@@ -531,7 +562,7 @@ func _physics_process(delta: float) -> void:
 		if mode != "play":
 			return
 	# Pull room tone back during a pursuit so the player can locate the threat.
-	ambience.volume_db = move_toward(ambience.volume_db, -24.0 if danger else -16.0, delta * (9.0 if danger else 2.0))
+	update_ambience(delta, danger)
 	var finale: bool = station.stage == 3 and station.yard.state == station.yard.CHASE
 	var release: bool = station.stage == 3 and station.step == station.DARK
 	update_underscore(release or finale, pursued, delta)
@@ -549,6 +580,24 @@ func _physics_process(delta: float) -> void:
 		steps.play()
 
 
+func update_ambience(delta: float, danger: bool) -> void:
+	var outdoors := false
+	var hospital := false
+	if station.stage == 3:
+		var crossing = station.crossing
+		hospital = crossing.ward != null or (crossing.arrived and crossing.in_reception(player))
+		outdoors = not hospital and (crossing.arrived or (player.position.z<66. and not station.indoors(station.cell_at(player.position))))
+	var level := -16.
+	if outdoors: level = -19.
+	if hospital: level = -14.
+	if danger: level -= 6.
+	ambience.volume_db = move_toward(ambience.volume_db,level,delta*6.)
+	if wind.playing:
+		var exposure := (-21. if danger else -16.) if outdoors else -44.
+		wind.volume_db = move_toward(wind.volume_db,exposure,delta*15.)
+		if hospital and station.crossing.ward and wind.volume_db <= -44.: wind.stop()
+
+
 func update_underscore(event: bool, walker: bool, delta: float) -> void:
 	var cue: AudioStream = Sound.WIRE if event else Sound.UNDERTOW
 	if underscore.stream != cue or not underscore.playing:
@@ -559,6 +608,15 @@ func update_underscore(event: bool, walker: bool, delta: float) -> void:
 	if event and chase.stream == Sound.DREAD and chase.playing and chase.get_playback_position() < .75:
 		target = -26.
 	underscore.volume_db = move_toward(underscore.volume_db,target,delta*18.)
+
+
+func on_walker_died() -> void:
+	if chase.stream not in Sound.PURSUITS:
+		return
+	for other in creatures:
+		if other.variant == 0 and other.chasing and not other.slain:
+			return
+	chase.stop()
 
 
 func update_score(pursued: bool, finale: bool, delta: float) -> void:
@@ -594,12 +652,13 @@ func interact() -> bool:
 		has_card = true
 		station.markers.K.hide()
 		station.rooms.took_pass()
+		story.say([[objective() + "   [Tab]  Check lead", 5.]])
 		wake_creature(0)
 		return true
 	if station.stage == 1 and has_card and not powered and aiming_at(station.markers.B):
 		powered = true
 		station.restore_power()
-		wake_creature(1)
+		story.say([["The train’s here. I need the passenger list.", 3.4], [objective(), 5.]])
 		# Something got off the train at the other end.
 		spawn_creature(Vector2i(4, 16), [Vector2i(4, 16), Vector2i(13, 16), Vector2i(13, 15), Vector2i(4, 15)], Stalker.CRAWLER, PI * .5)
 		creatures[-1].ground = func(cell: Vector2i) -> bool: return cell.y >= 15
@@ -611,14 +670,24 @@ func interact() -> bool:
 		return true
 	for id in station.notes:
 		if aiming_at(station.notes[id]):
+			if id == "roll":
+				if not powered: return true
+				if not counted: wake_creature(1)
+				counted = true
+			if id == "release":
+				if not counted: return true
+				released = true
+			if id in ["roll", "release"]: story.say([[objective(), 5.]])
 			story.open(id)
 			set_mode("read")
 			if station.stage == 3:
 				station.read(id, self)
 			return true
 	if powered and not gate_open and aiming_at(station.markers.X):
+		if not released: return true
 		gate_open = true
 		station.open_gate()
+		story.say([["Larch Street. Check the grocery.",3.4]])
 		return true
 	if station.pistol_pickup and station.pistol_pickup.visible and aiming_at(station.pistol_pickup):
 		player.loadout.collect_pistol()
@@ -801,9 +870,11 @@ func set_mode(value: String) -> void:
 		ambience.play()
 	if mode in ["dead", "won"]:
 		ambience.stop()
+		wind.stop()
 		player.pocket.hide()
 		player.loadout.hide()
 	ambience.stream_paused = mode == "pause"
+	wind.stream_paused = mode == "pause"
 	update_cursor()
 	for creature in creatures:
 		creature.voice.stream_paused = mode in ["pause","read"]
@@ -811,16 +882,3 @@ func set_mode(value: String) -> void:
 		if mode in ["dead", "won"]:
 			creature.voice.stop()
 			creature.stop_presence()
-
-func continue_to_dispatch() -> void:
-	if mode != "won": return
-	var path := ProjectSettings.globalize_path("res://PlatformSix")
-	if not FileAccess.file_exists(path.path_join(".godot/uid_cache.bin")):
-		if OS.execute(OS.get_executable_path(),["--headless","--path",path,"--import"])!=0:
-			story.finish(story.ENDING)
-			return
-	var args := ["--path",path]
-	if OS.create_process(OS.get_executable_path(),args)>0:
-		get_tree().quit()
-	else:
-		story.finish(story.ENDING)

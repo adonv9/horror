@@ -16,16 +16,15 @@ func run():
 	g.cutscene.finish()
 	g.finish_intro()
 	g.gate_open=true
-	g.player.position=g.station.at(g.station.locations.X)+Vector3.FORWARD*2
+	g.player.position=g.station.at(g.station.locations.X)+Vector3.FORWARD*5.4
 	g.player.set_physics_process(false)
 	await physics_frame
 	await physics_frame
 	await process_frame
 	print("GATE ",g.station.stage, g.mode)
-	if g.station.stage!=3:
+	if g.station.stage!=3 or g.mode!="play" or absf(g.player.position.z-77.8)>.05:
 		quit(1)
 		return
-	g.cutscene.finish()
 	await physics_frame
 	var q=PhysicsRayQueryParameters3D.create(Vector3(41.6,.7,63.9),Vector3(41.6,.7,20),1,[g.player.get_rid()])
 	if g.station.locations.S!=Vector2i(13,20) or not g.get_world_3d().direct_space_state.intersect_ray(q).is_empty():

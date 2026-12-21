@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 # F1 opens it. Only added in test runs, never in a released build.
-const PLACES := [["Start", "start"], ["Platform", "platform"], ["Street", "street"], ["Police station", "police"], ["Grocery", "grocery"], ["Back yard door", "yard"], ["Animation Room", "studio"]]
+const PLACES := [["Start", "start"], ["Platform", "platform"], ["Street", "street"], ["Police station", "police"], ["Grocery", "grocery"], ["Back yard door", "yard"], ["Hospital B1", "ward"], ["Animation Room", "studio"]]
 const MONSTERS := ["Watcher", "Crawler", "Doll", "Baby", "Tall one"]
 
 # Kept when a jump reloads the scene.
@@ -307,7 +307,7 @@ func jump(place: String) -> void:
 	review = false
 	show_lab(false)
 	back.hide()
-	var above: bool = place in ["studio", "street", "police", "grocery", "yard"]
+	var above: bool = place in ["studio", "street", "police", "grocery", "yard", "ward"]
 	# Going back down, or coming back to life, needs a fresh level.
 	if place == "start" or game.mode in ["dead", "won"] or (not above and game.station.stage != 1):
 		var top := get_tree().root
@@ -338,6 +338,8 @@ func go(place: String) -> void:
 		game.enter_town(kit)
 	var town: Node3D = game.station
 	match place:
+		"ward":
+			town.crossing.enter_ward(game)
 		"street":
 			stand(town.at(town.locations.S), 0.0)
 		"police":

@@ -254,6 +254,8 @@ func build_platform() -> void:
 	station.prop(self, "metal_trash_can", Vector3(6.4 * CELL, 0, 15 * CELL - 1.1), .85, Color("#6b6c69"))
 	station.dressing_pages.append(Vector3(10.4 * CELL, 0, 15.7 * CELL))
 	build_train()
+	station.add_note("roll", Vector3(9.6, 1.4, 46.64), 0.)
+	station.fixture(Vector3(9.6, 0, 48.), Color("#edc68b"), .42)
 
 
 func build_train() -> void:
@@ -334,25 +336,28 @@ func build_hall() -> void:
 		part(hang + Vector3(0, .42, z), Vector3(.03, .2, .03), station.architecture.pipe)
 	build_board(hang + Vector3(-.075, 0, 0), -PI * .5)
 	Station.enamel(self, "<  PLATFORM 04", hang + Vector3(.08, 0, 0), PI * .5, Vector2(2.9, .6), Color("#cfd0bd"))
-	# The ticket office sticks out from the south wall.
-	var office := Vector3(14 * CELL, 0, 3 * CELL + 1.07)
+	# Leave room for a seated clerk behind the service window.
+	var office := Vector3(14 * CELL, 0, 3 * CELL + .62)
 	var boards: Material = station.scanned("dark_wooden_planks", Color("#5b4a3c"), .8)
-	part(office + Vector3(0, .5, 0), Vector3(2.5, 1.0, .78), boards)
-	part(office + Vector3(0, 1.02, -.05), Vector3(2.64, .06, .94), station.architecture.trim)
-	part(office + Vector3(0, 2.62, 0), Vector3(2.5, .60, .78), boards)
-	part(office + Vector3(0, 1.68, .37), Vector3(2.5, 1.3, .02), station.material(Color("#15140f")))
+	part(office + Vector3(0, .47, -.25), Vector3(2.5, .94, .31), boards)
+	part(office + Vector3(0, .97, -.25), Vector3(2.64, .06, .48), station.architecture.trim)
+	part(office + Vector3(0, 2.62, .2), Vector3(2.5, .60, 1.26), boards)
+	part(office + Vector3(0, 1.16, .86), Vector3(2.5, 2.32, .02), station.material(Color("#15140f")))
 	for x in [-1.2, 1.2]:
-		part(office + Vector3(x, 1.68, 0), Vector3(.1, 1.3, .78), boards)
+		part(office + Vector3(x, 1.16, .2), Vector3(.1, 2.32, 1.26), boards)
 	for i in 9:
-		part(office + Vector3(-1.0 + i * .25, 1.68, -.37), Vector3(.018, 1.3, .018), station.architecture.pipe)
-	solid(office + Vector3.UP * 1.45, Vector3(2.5, 2.9, .78))
-	text("TICKETS", office + Vector3(0, 2.62, -.39), PI, Vector2(1.5, .26), Color("#c7b27a"))
-	# Face down on the counter, arms hanging out between the bars.
+		var bottom := 1.48 if i in [3, 4, 5] else 1.
+		part(office + Vector3(-1.0 + i * .25, (bottom + 2.32) * .5, -.34), Vector3(.018, 2.32 - bottom, .018), station.architecture.pipe)
+	part(office + Vector3(0, 1.48, -.34), Vector3(1., .024, .024), station.architecture.pipe)
+	solid(office + Vector3(0, 1.45, .2), Vector3(2.5, 2.9, 1.26))
+	text("TICKETS", office + Vector3(0, 2.62, -.435), PI, Vector2(1.5, .26), Color("#c7b27a"))
 	clerk = Node3D.new()
 	add_child(clerk)
-	dead_person(office + Vector3(.125, .005, .27), PI, "a_desk", -1.0).reparent(clerk)
-	for mark in [["pool", Vector3(.10, 1.054, -.16), Vector3(-PI * .5, .4, 0), Vector2(.95, .62)], ["smear", Vector3(-.10, .66, -.398), Vector3(0, PI, 0), Vector2(.34, .72)], ["smear", Vector3(.36, .60, -.399), Vector3(0, PI, .05), Vector2(.30, .84)], ["pool", Vector3(.15, .012, -.72), Vector3(-PI * .5, 1.2, 0), Vector2(.9, .6)]]:
-		stain(mark[0], office + mark[1], mark[2], mark[3]).reparent(clerk)
+	station.prop(self, "SchoolChair_01", office + Vector3(0, 0, .46), .86, Color("#756a5b")).rotation.y = PI
+	dead_person(office + Vector3(0, .464, .46), PI, "h_chair", -1.0).reparent(clerk)
+	stain("pool", office + Vector3(.05, 1.004, -.24), Vector3(-PI * .5, 0, 0), Vector2(.76, .42)).reparent(clerk)
+	stain("smear", office + Vector3(.15, .55, -.41), Vector3(0, PI, 0), Vector2(.34, .72)).reparent(clerk)
+	station.add_note("release", office + Vector3(.74, 1.22, -.46), PI)
 	clerk.hide()
 	booth_lamp = OmniLight3D.new()
 	booth_lamp.position = office + Vector3(.1, 2.15, -.22)

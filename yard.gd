@@ -225,6 +225,7 @@ func tick(delta: float, session: Node) -> void:
 			Doll.look(doll,angle_difference(doll.rotation.y,yaw),-atan2(.2,maxf(.4,relative.length()))+.027*sin(breath*1.21))
 		if state == WATCHING and local.x > 6.4 and local.z < -1.05:
 			state = CHASE
+			session.story.say([["Every one of them has her face. Run.",2.8]])
 			game.player.stamina = 1.0
 			game.player.exhausted = false
 			for i in crowd.size():

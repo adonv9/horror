@@ -49,6 +49,12 @@ func run():
 	g=current_scene; ok("back down to the platform",g.mode=="play" and g.station.stage==1 and g.station.cell_at(g.player.position)==Vector2i(9,15))
 	await press("Can't die"); await key(KEY_F1); g.immunity=0; g.health=1; g.on_hit(); ok("can die again, mode %s health %d"%[g.mode,g.health],g.mode=="dead"); await press("Street"); for i in 10: await physics_frame
 	g=current_scene; ok("jump after dying",g.mode=="play" and g.station.stage==3)
+	await press("Hospital B1"); await physics_frame
+	g=current_scene; ok("ward jump",g.station.crossing.ward!=null and g.player.position.z < -390)
+	g.immunity=0; g.health=1; g.on_hit()
+	await key(KEY_ENTER)
+	for i in 12: await physics_frame
+	g=current_scene; ok("ward restart",g.mode=="play" and g.station.stage==3 and g.station.crossing.ward!=null and g.player.position.z < -390)
 	await press("Start"); for i in 5: await physics_frame
 	g=current_scene; ok("start over, mode "+g.mode,g.station.stage==1 and g.mode in ["wake","scene"]); print("FAILED ",bad); quit()
 

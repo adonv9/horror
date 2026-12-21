@@ -60,9 +60,13 @@ Tests. The first group needs no window and can run side by side:
 - With a window and nothing else running: `t_perf.gd` and `t_stutter.gd` for speed.
 
 ## Now
-- Stage 2 uses larch_hill.scn from Blender. Match the three approaches and 1.42 m plaza in town.gd when editing the mesh. The station exit is (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
+- Clinical equipment uses Blender meshes in infirmary.scn placed by clinical.gd. Keep the central hall, east call points and cold drawers accessible. Three Decraniated patrols start in isolation. Keep the station ambience running and fade only the separate wind layer outdoors.
+- St. Anne’s continues through Observation 02 into isolation.gd. F1 > Hospital B1 starts the ward. Death there restarts at the lift. The two endings depend on the reply at Transfer B. t_play.gd -- 1 ward and -- 1 ward wrong lie exercise both paths. t_debug.gd checks the jump and restart.
+- Walker uses dead2 and foot plants from the walk and run clips. Run t_walker.gd for step counts and the final pose. Run t_thrust.gd for tip alignment and recovery.
+- crossing.gd places blocks.scn in both towns. The police yard exits to span.scn. Follow the flares and collect the observation keys inside the mini mart on the left. Read the intake register by the entrance, then listen inside reception. The 96 m bridge has an evacuation checkpoint and steel deck. Decraniated uses Mixamo Walk, Run, Attack and Death in decran.scn. Swipe contact is checked at frame 33.
+- Stage 2 uses larch_hill.scn from Blender. Match the three approaches and 1.42 m plaza in town.gd when editing the mesh. The passage opens at (13,20) facing the police entrance. Keep the six road ends, memorial, tram shelter, planted beds and separate lobby pickup shelf. These existing street lamps are intentional.
 - Use F1 or F10 for lighting and jumps. Run t_debug.gd, t_mag.gd, t_play.gd and t_larch.gd after changes. Hold R to inspect. Pistol audio uses CC0 dry fire and reloads, plus original brass drops.
-- The yard chase continues into the nested PlatformSix project in desktop source runs. Test it separately with --path PlatformSix -s t_route.gd. The exported build still needs a packaged transition.
+- The subway exit runs through a 16 m one-way service passage. game.gd prepares Town in a separate viewport at startup. No PlatformSix process launches. The story follows seats 39 and 40. Answer two knocks once and ignore three. Use E at Observation 02 after the reply to descend.
 - F toggles the beam independently. B or a spare in the inventory fits a battery. Only knife and pistol are selectable. Run t_torch.gd. At zero charge the beam goes dark.
 - DJMaesen Talon pistol and original arms in talon.scn (CC BY 4.0). Full, Quick, Fire, Idle and Inspect are baked from the FBX. The check reverses the end of Quick. Pickup, inventory and F1 use Talon. Run t_mag.gd, t_clips.gd, t_insertion.gd and t_sleeves.gd.
 - In Animation Room, F1 > Pistol tests offers Auto, Full and Quick reloads with 3 shot mixes. t_mag.gd exercises previews and ammo.
@@ -72,9 +76,7 @@ Tests. The first group needs no window and can run side by side:
 - Larch Square update. Keep the police route and yard in sync with t_play.gd. Six street closures sit in front of return facades. Town window batches split the glass surface from its frame. Train and shop panes use Station.glazing. Game.strike checks the nearest reachable pane before dealing damage.
 - Train tunnels and service walks are scenery beyond the platform. Hall pillars are tiled and station lighting uses paired strips. The two steam valve assemblies in dressing.gd still trigger pipe joint warnings in t_ends and t_through.
 - Loading bay update. Undertow for exploration, Wire for release and the escape, Slow Dread on the rush. Metal Pulse and Fast Pursuit alternate randomly on walkers. Default steps B, walker A, doll B.
-- The two overhead patrols are now ground crawlers. Guarded side lanes branch from the escape route.
+- Check the Platform 04 list and sign at the ticket booth. Read the grocery receipt, answer two taps by the fountain, then check police duty log (desk also works first). Tab shows the current lead.
 - Night update on bb87ed5. Hold right mouse to aim, R to reload a held pistol, B to fit a battery. `soundtrack.gd` selects footsteps A–D and voices A–C by index. The music in the game is original.
-- Three tall ones and three additional outdoor dolls. Phone call locks input. Four dolls in the yard track your position, then chase you through the north passage. The automated run reached the end with health assists.
+- Two tall patrols stay on the outer streets to avoid shielding the walker. Phone call locks input. Four dolls in the yard track your position, then chase you through the north passage. t_play.gd -- 1 story includes intro and simulated reading at 180 wpm. Use -- 1 direct to test the central street. Both runs use health assists.
 - Check Forward+ on real hardware, mix by ear and playtest the chase. The street overlap test timed out. Three earlier lamp sounds (ballast0-2.wav) still need licence confirmation or replacement before release.
-
-

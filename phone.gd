@@ -50,7 +50,7 @@ func glow(color: Color) -> StandardMaterial3D:
 	surface.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return surface
 
-# Swing the loose lanyard back about its eyelet for the two-item pose.
+# Swing the loose lanyard down from its eyelet in either grip.
 # Keep the original pickup mesh untouched.
 func trail_loop() -> void:
 	for m: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
@@ -61,7 +61,7 @@ func trail_loop() -> void:
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var pivot := Vector3(-.024,-.074,0)
-			var turn := Basis(Vector3.RIGHT,PI)
+			var turn := Basis(Vector3.BACK,1.88)
 			for i in v.size():
 				var p := local*v[i]
 				if p.x<-.021 and p.y>-.074 and p.y<.012:

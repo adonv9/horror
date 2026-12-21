@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 	# Sample both weapons once per rendered frame, independent of physics.
 	loadout.advance(delta)
 	loadout.carry(delta, self, camera)
-	var wide := 82.0 if sprinting else 77.0
+	var wide := 80.0 if sprinting else 77.0
 	camera.fov = lerpf(camera.fov,lerpf(wide,54.,smoothstep(0.,1.,loadout.aim)),1.-exp(-26.*delta))
 
 
@@ -124,9 +124,14 @@ func _physics_process(delta: float) -> void:
 	elif stamina >= 0.35:
 		exhausted = false
 	var direction := basis * Vector3(movement.x, 0, movement.y)
-	var speed := 6.35 if sprinting else (3.78 if not pocket.raised else 2.15)
-	velocity.x = move_toward(velocity.x, direction.x * speed, 30.0 * delta)
-	velocity.z = move_toward(velocity.z, direction.z * speed, 30.0 * delta)
+	var speed := 6.35 if sprinting else (3.35 if not pocket.raised else 2.15)
+	# Keep diagonal starts consistent with forward movement. Brake promptly at clues.
+	var planar := Vector2(velocity.x, velocity.z)
+	var target := Vector2(direction.x, direction.z) * speed
+	var acceleration := 38. if planar.dot(target) <= 0. else 30.
+	planar = planar.move_toward(target, acceleration * delta)
+	velocity.x = planar.x
+	velocity.z = planar.y
 	velocity.y = -1.0 if is_on_floor() else maxf(-14.,velocity.y-22.*delta)
 	if flying:
 		# Test runs only: straight where you look, through anything.

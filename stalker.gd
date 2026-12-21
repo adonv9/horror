@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal walker_died
+
 const Sound := preload("res://soundtrack.gd")
 const HOWLS := [preload("res://assets/howl0.ogg"),preload("res://assets/howl1.ogg"),preload("res://assets/howl2.ogg")]
 var street_doll := false
@@ -63,6 +65,9 @@ var giggle_delay := 4.0
 var collapse: Tween
 var rig: Skeleton3D
 var slain := false
+var gait_clip := ""
+var last_cycle := -1.0
+var recoil_motion: Tween
 var stagger := 0.0
 var poise := 0.0
 var drop_elapsed := -1.0
@@ -205,6 +210,34 @@ func add_ceiling_dust() -> void:
 	add_child(dust)
 
 
+# Shoe plants measured on the walker rig. Walk has one stride per loop,
+# run has two. Account for wraparound without replaying on clip changes.
+func walker_step(distance: float) -> void:
+	var clip := animation.current_animation if animation else &""
+	if slain or not active or stagger > 0 or clip not in [&"walk",&"run"] or not animation.is_playing():
+		gait_clip = ""
+		return
+	var cycle := animation.current_animation_position / animation.current_animation_length
+	var prev := last_cycle
+	last_cycle = cycle
+	if gait_clip != clip:
+		gait_clip = clip
+		return
+	if distance >= contact.max_distance or Vector2(get_real_velocity().x,get_real_velocity().z).length_squared()<.04:
+		return
+	var beats := [0.12,0.36,0.62,0.86] if clip==&"run" else [.10,.60]
+	for i in beats.size():
+		var marker:float = beats[i]
+		if (prev<marker and marker<=cycle) or (prev>cycle and (prev<marker or marker<=cycle)):
+			var bone := rig.find_bone("foot.R" if i%2==0 else "foot.L")
+			contact.position=to_local(rig.to_global(rig.get_bone_global_pose(bone).origin))
+			contact.position.y=.075
+			contact.pitch_scale=randf_range(.89,1.04) if chasing else randf_range(.8,.92)
+			contact.stream=WET.pick_random()
+			contact.play()
+			return
+
+
 func update_presence(player: CharacterBody3D, delta: float) -> void:
 	var distance := global_position.distance_to(player.global_position)
 	if dust:
@@ -223,10 +256,10 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 			scream(randf_range(.90,1.0))
 			murmur = randf_range(5.5,8.0)
 	if active or dust:
-		contact.position.y = 2.56 if dust and not active else .15
+		if variant != 0: contact.position.y = 2.56 if dust and not active else .15
 		voice.position.y = 2.35 if dust and not active else (.81 if dust else [1.35,1.35,1.35,.9,2.5][variant])
-		stride += Vector2(get_real_velocity().x,get_real_velocity().z).length()*delta
-		if stride > [1.56,1.56,1.04,.62,.95][variant]:
+		if variant != 0: stride += Vector2(get_real_velocity().x,get_real_velocity().z).length()*delta
+		if variant != 0 and stride > [1.56,1.56,1.04,.62,.95][variant]:
 			stride = 0
 			if distance < contact.max_distance and stagger <= 0:
 				contact.pitch_scale = randf_range(.79,1.08) if dust else (randf_range(1.15,1.45) if variant == BABY else (randf_range(.40,.50) if variant == TALL else randf_range(.61,.82)))
@@ -259,6 +292,8 @@ func update_presence(player: CharacterBody3D, delta: float) -> void:
 
 
 func pause_presence(paused: bool) -> void:
+	if slain and variant==0 and animation:
+		animation.active=not paused
 	if variant == 0: callout.stream_paused = paused
 	contact.stream_paused = paused
 	impact.stream_paused = paused
@@ -428,6 +463,7 @@ func hunt(player: CharacterBody3D, delta: float) -> void:
 		shell.position.y = .043*absf(sin(phase))*lean
 
 	var gap := global_position.distance_to(player.global_position)
+	if variant == 0: walker_step(gap)
 	var can_hit: bool = visible_to_monster and shell.visible and shell.position.y < .45 and gap < REACH[variant] and sees(player.position)
 	if windup > 0:
 		windup = maxf(0, windup-delta)
@@ -662,11 +698,15 @@ func take_damage(amount: int) -> void:
 			poise = .50 if variant == 0 else KNIFE_POISE
 	if health > 0:
 		scream(randf_range(.92,1.08), DOLL_HURT.pick_random() if variant == CEILING_ZOMBIE else HURT[variant])
-		var recoil := create_tween()
-		recoil.tween_property(shell,"rotation:z",.24 if health%2 else -.24,.065)
-		recoil.tween_property(shell,"rotation:z",0.0,.16)
+		if recoil_motion and recoil_motion.is_valid(): recoil_motion.kill()
+		recoil_motion = create_tween()
+		recoil_motion.tween_property(shell,"rotation:z",.24 if health%2 else -.24,.065)
+		recoil_motion.tween_property(shell,"rotation:z",0.0,.16)
 		return
 	slain = true
+	velocity=Vector3.ZERO
+	windup=0.
+	if recoil_motion and recoil_motion.is_valid(): recoil_motion.kill()
 	if reaction:
 		if variant == 1:
 			reaction.dropping = true
@@ -677,6 +717,18 @@ func take_damage(amount: int) -> void:
 	chasing = false
 	voice.stop()
 	stop_presence()
+	if variant == 0:
+		walker_died.emit()
+	if variant == 0 and animation and animation.has_animation("dead2"):
+		# This clip contains the complete root descent and knee fold.
+		# Remove procedural chase lean; never tip the animated skeleton again.
+		animation.speed_scale=1.
+		animation.play("dead2",.105)
+		collapse=create_tween().set_parallel(true)
+		collapse.tween_property(shell,"position",Vector3.ZERO,.14)
+		collapse.tween_property(shell,"quaternion",Quaternion.IDENTITY,.14)
+		collapse.tween_callback(land).set_delay(.58)
+		return
 	if animation:
 		animation.pause()
 	voice.stream = LAST_CRY[Sound.DOLL] if variant == 2 else load(VOICES[variant])

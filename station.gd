@@ -227,23 +227,43 @@ func add_supply_stand(cell: Vector2i, _color: Color) -> Node3D:
 	return pickup
 
 
+const PASSAGE_LENGTH := 16.
 func add_street() -> void:
-	var exit := at(locations.X)
-	var stone := material(Color("#222a33"))
-	box(self, exit + Vector3(0, -0.16, -5.6), Vector3(13.0, 0.30, 8.1), architecture.floor, true)
-	for side in [-1, 1]:
-		box(self, exit + Vector3(side * 2.5, 0.8, -2.05), Vector3(1.68, 1.63, 2.4), stone, true)
-	for index in range(-4, 5):
-		var height := 4.0 + float(posmod(index * 17, 5))
-		box(self, exit + Vector3(index * 3.1, height * 0.5, -12.0), Vector3(2.94, height, 3.0), stone)
-		if index % 2 == 0:
-			box(self, exit + Vector3(index * 3.1, 2.9, -10.47), Vector3(0.32, 0.47, 0.03), material(Color("#424857"), 0.30))
-	var lamp := OmniLight3D.new()
-	lamp.position = exit + Vector3(0, 3.9, -4.5)
-	lamp.light_color = Color("#6289c2")
-	lamp.light_energy = 0.72
-	lamp.omni_range = 10.0
-	add_child(lamp)
+	build_passage(at(locations.X)+Vector3.FORWARD*1.6,false)
+
+func build_passage(start: Vector3, street: bool) -> void:
+	var tile := scanned("worn_tile_floor",Color("#878985"),.5)
+	var plaster := scanned("painted_plaster_wall",Color("#807e74"),.42)
+	var dado := scanned("long_white_tiles",Color("#455953"),.65)
+	var steel := scanned("rusty_metal_04",Color("#6b6560"),.8)
+	var center := start+Vector3.FORWARD*PASSAGE_LENGTH*.5
+	box(self,center+Vector3.DOWN*.16,Vector3(3.2,.30,PASSAGE_LENGTH),tile,true)
+	box(self,center+Vector3.UP*2.83,Vector3(3.6,.24,PASSAGE_LENGTH),plaster,true)
+	for side in [-1,1]:
+		var wall: Vector3 = center+Vector3.RIGHT*side*1.69
+		box(self,wall+Vector3.UP*1.35,Vector3(.2,2.74,PASSAGE_LENGTH),plaster,true)
+		box(self,wall+Vector3(-side*.115,.6,0),Vector3(.04,1.22,PASSAGE_LENGTH),dado)
+		box(self,wall+Vector3(-side*.15,1.21,0),Vector3(.08,.055,PASSAGE_LENGTH),steel)
+		for z in [-6,-2,2,6]:
+			box(self,wall+Vector3(-side*.17,1.34,z),Vector3(.15,2.73,.19),steel)
+	for z in [3.,11.5]:
+		var spot := start+Vector3(0,2.65,-z)
+		box(self,spot,Vector3(1.12,.12,.27),steel)
+		for offset in [-.065,.065]:
+			box(self,spot+Vector3(0,-.074,offset),Vector3(.98,.034,.036),material(Color("#c5dbd2"),2.))
+		var lamp := OmniLight3D.new()
+		lamp.position=spot+Vector3.DOWN*.24
+		lamp.light_color=Color("#b2d8ca")
+		lamp.light_energy=1.5
+		lamp.omni_range=5.1
+		add_child(lamp)
+	enamel(self,"EXIT   /   LARCH STREET",center+Vector3(0,2.48,0),0.,Vector2(2.2,.46),Color("#c1ddbc"))
+	if street:
+		box(self,start+Vector3(0,1.35,.1),Vector3(3.2,2.74,.2),steel,true)
+		for n in 21:
+			box(self,start+Vector3(0,n*.123+.1,-.03),Vector3(3.16,.024,.05),steel)
+	else:
+		box(self,start+Vector3(0,1.35,-PASSAGE_LENGTH),Vector3(3.2,2.74,.2),steel,true)
 
 
 func has_wall(cell: Vector2i, offset: Vector2i) -> bool:

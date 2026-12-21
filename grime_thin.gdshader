@@ -12,6 +12,11 @@ uniform float tiles = 1.0;
 uniform float fade = 1.0;
 uniform float dirt = 1.0;
 uniform float wet = 0.0;
+// Mix a model's original paint and markings with metre-scale scanned relief.
+uniform sampler2D finish_map : source_color, hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float finish_weight = 0.;
+uniform float road_height = .35;
+uniform bool baked_soot = false;
 uniform float bumps = 1.0;
 uniform float metal = 0.0;
 uniform float rough = 1.0;
@@ -62,9 +67,9 @@ void fragment() {
 	colour *= mix(vec3(1.0), vec3(.36, .37, .34), clamp(foot * dirt, 0.0, 1.0));
 	shine = mix(shine, .42, streak * .6 * dirt);
 
-	float pool = wet * step(.9, side.y) * step(spot.y, .35) * smear(texture(clouds, spot.xz * vec2(.0775, .0375)).a, .46, .58);
+	float pool = wet * step(.9, side.y) * step(spot.y, road_height) * smear(texture(clouds, spot.xz * vec2(.0775, .0375)).a, .46, .58);
 	// The whole floor is damp, not only the puddles.
-	float damp = wet * step(.9, side.y) * step(spot.y, .35);
+	float damp = wet * step(.9, side.y) * step(spot.y, road_height);
 	shine = mix(shine, max(shine, .83), damp);
 	colour *= mix(1.0, .82, pool);
 	shine = mix(shine, .63, pool);
@@ -75,6 +80,21 @@ void fragment() {
 #endif
 	bump.xy *= bumps * mix(1.0, .05, pool);
 
+	// Broken aggregate pits and rain erosion catch the torch at low angles.
+	float grain = textureGrad(clouds, uv*3.13, dx*3.13, dy*3.13).r;
+	float pits = smoothstep(.62,.85,grain) * (.35+.65*blotch);
+	colour *= mix(.74,1.14,grain) * (1.-.48*pits);
+	shine = clamp(shine + (grain-.5)*.24 + pits*.23, .21, 1.);
+	bump.xy *= 1.12 + .45*pits;
+	if (finish_weight > 0.) {
+		vec3 paint = texture(finish_map,UV).rgb * tint;
+		if (baked_soot) paint *= COLOR.rgb;
+		float chips = smoothstep(.53,.72,.48*grain+.31*blotch+.21*streak);
+		vec3 patina = colour * (1.0 + .6*chips);
+		paint *= (.6+.75*grain)*(1.-.4*streak-.22*blotch);
+		colour = mix(patina,paint,finish_weight*(1.-.79*chips));
+		shine = mix(shine,.84,chips);
+	}
 	ALBEDO = colour;
 	ROUGHNESS = clamp(shine, .05, 1.0);
 	METALLIC = metal;

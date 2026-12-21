@@ -183,13 +183,14 @@ func _process(delta: float) -> void:
 	elif pose == "Support":
 		elbow = Vector3(wrist.x-.22,-.38,.04)
 	elif pose == "Grip_Shaft":
-		elbow = Vector3(wrist.x-.155,-.235,-.19) if left else Vector3(wrist.x+.17,-.41,.03)
+		elbow = Vector3(wrist.x+(-.24 if left else .24),-.36,-.105)
 	elif pose == "Grip":
-		elbow = Vector3(.43,-.57,.08)
+		elbow = Vector3(.41,-.39,-.07)
 	var aim := (skeleton.global_basis.orthonormalized().inverse() * (camera.global_basis * (elbow - wrist))).normalized()
 	var bend := Vector3.BACK.angle_to(aim)
-	if bend > 1.94:
-		aim = Vector3.BACK.slerp(aim, 1.94 / bend)
+	var limit := .99 if pose=="Grip" else (.73 if pose=="Grip_Shaft" else 1.94)
+	if bend > limit:
+		aim = Vector3.BACK.slerp(aim, limit / bend)
 	skeleton.set_bone_pose_rotation(forearm, Quaternion(Vector3.BACK, aim))
 	var extension := clampf((elbow-wrist).length()/.43,1.,1.72)
 	skeleton.set_bone_pose_scale(forearm,Vector3(1.,1.,extension))

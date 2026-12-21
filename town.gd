@@ -39,20 +39,21 @@ const FLATS := "modular_urban_apartments_facade"
 const BRICK := "modular_factory_facade"
 const MOONLIT := 4
 const STREET_CARS := [
-	preload("res://assets/real/cars/car_black.glb"),
-	preload("res://assets/real/cars/car_blue.glb"),
-	preload("res://assets/real/cars/car_beige.glb"),
+	preload("res://sedan_black.scn"),
+	preload("res://sedan_blue.scn"),
+	preload("res://sedan_beige.scn"),
 ]
 const CALL := [
-	["(Somebody breathing. A train, a long way off.)", 3.4],
-	["Are you at the police station?  Don't answer.  It listens.", 4.0],
-	["Every officer on shift went down to the platform.\nI counted them onto the train.", 4.4],
-	["There was one doll left over.  I put her in your cell.", 3.8],
-	["Do you hear the lock? Stay on the line.", 3.2],
+	["Ines?  It’s me. Can you hear me?", 2.4],
+	["I hear you. I checked for a pulse. I swear I checked.", 3.2],
+	["Mara’s here with me. St. Anne’s, across the bridge.", 3.6],
+	["They copy her voice. Wait for two knocks. Answer once.\nThree knocks, keep quiet.", 4.7],
+	["The yard keys are in the cell. Don’t go back out front.", 3.5],
+	["Hang on. Who’s there with you?", 2.4],
 ]
 const ARRIVAL := [
-	["Larch Street.  Still 02:17.", 3.2],
-	["Straight ahead. The police station is across the junction.", 4.2],
+	["Grocery on the left. She said to wait by the till.", 4.3],
+	["Still 02:17.     [Tab]  Check lead", 2.6],
 ]
 
 enum {ARRIVED, RINGING, CALLING, DARK, HUNTED, LEAVING}
@@ -66,6 +67,14 @@ var cell_doll: Node3D
 var cell_key: Node3D
 var back_door: Node3D
 var bell: AudioStreamPlayer3D
+var receipt := false
+var desk_checked := false
+var relayed := false
+var relay: Node3D
+var taps := 0
+var next_tap := 0.
+var signal_click: AudioStreamPlayer3D
+var static_noise: AudioStreamPlayer3D
 var hiss: AudioStreamPlayer3D
 var inside: Array[Dictionary] = []
 var shop_lamps: Array[Dictionary] = []
@@ -77,6 +86,7 @@ var watcher: Node3D
 var omen: Node3D
 var watched := 0.0
 var outside := Node3D.new()
+var crossing := preload("res://crossing.gd").new()
 var batches := {}
 var taken := {}
 var girl: Node3D = preload("res://still.gd").new()
@@ -106,12 +116,19 @@ func _ready() -> void:
 	sky.background_mode = Environment.BG_SKY
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#718ba2")
-	sky.ambient_light_energy = .10
+	sky.ambient_light_energy = .046
 	sky.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	sky.fog_enabled = true
 	sky.fog_light_color = Color("#071314")
 	sky.fog_density = .021
-	sky.fog_sky_affect = .25
+	sky.fog_sky_affect = .15
+	Mood.air(sky,true)
+	if Mood.full():
+		sky.sdfgi_enabled = true
+		sky.sdfgi_cascades = 4
+		sky.sdfgi_min_cell_size = .35
+		sky.sdfgi_read_sky_light = false
+		sky.sdfgi_energy = .65
 	var world := WorldEnvironment.new()
 	world.environment = sky
 	add_child(world)
@@ -119,7 +136,7 @@ func _ready() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.rotation = Vector3(-.85, .65, 0)
 	moon.light_color = Color("#a3b9ba")
-	moon.light_energy = .19
+	moon.light_energy = .047
 	moon.light_cull_mask = MOONLIT
 	add_child(moon)
 
@@ -135,6 +152,8 @@ func _ready() -> void:
 	build_rooms(true)
 	rng_larch.seed=217
 	build_block()
+	outside.add_child(crossing)
+	crossing.setup(self)
 	build_square()
 	build_street_mood()
 	build_newspapers()
@@ -450,6 +469,10 @@ func build_newspapers() -> void:
 # One front, one cell wide. Neighbouring cells share a style so they read as a
 # building rather than a row of tiles.
 func house(cell: Vector2i, side: Vector2i) -> void:
+	if cell == locations.S and side == Vector2i.DOWN: return
+	# These lots use complete PolyNeast buildings in place of the old fronts.
+	if side==Vector2i.DOWN and cell.y==20 and (cell.x in range(1,12) or cell.x in range(15,28)): return
+	if cell.y in range(11,18) and ((cell.x==1 and side==Vector2i.LEFT) or (cell.x==27 and side==Vector2i.RIGHT)): return
 	var normal := -Vector3(side.x, 0, side.y)
 	var edge := at(cell) - normal * 1.6
 	if is_ramp(cell):
@@ -576,6 +599,35 @@ func obstacle(id: String, spot: Vector3, turn: float, size: Vector3, tint: Color
 	return item
 
 
+func weathered_finish(source: StandardMaterial3D, scan: String, scale_m: float, tint: Color, strength: float) -> ShaderMaterial:
+	var cache_key := "finish_%s_%s_%s_%s_%s" % [source.get_instance_id(),scan,scale_m,tint,strength]
+	if finishes_by_id.has(cache_key):return finishes_by_id[cache_key]
+	var skin := scanned(scan,tint,scale_m).duplicate() as ShaderMaterial
+	skin.set_shader_parameter("tint",tint)
+	skin.set_shader_parameter("finish_map",source.albedo_texture)
+	skin.set_shader_parameter("finish_weight",strength)
+	skin.set_shader_parameter("baked_soot",source.vertex_color_use_as_albedo)
+	skin.set_shader_parameter("bumps",.76 if scan=="rusty_metal_04" else 1.18)
+	if scan=="asphalt_02":
+		skin.set_shader_parameter("road_height",5.)
+		skin.set_shader_parameter("wet",1.)
+	finishes_by_id[cache_key]=skin
+	return skin
+
+var finishes_by_id := {}
+
+func distress_car(car: Node3D, index: int) -> void:
+	var tint: Color = [Color("#acadaa"),Color("#919b9e"),Color("#8c877f")][index%3]
+	for part: MeshInstance3D in car.find_children("*","MeshInstance3D",true,false):
+		part.layers |= MOONLIT
+		for i in part.mesh.get_surface_count():
+			var source := part.mesh.surface_get_material(i) as StandardMaterial3D
+			var skin := weathered_finish(source,"rusty_metal_04",.61,tint,.86)
+			skin.set_shader_parameter("metal",.23)
+			skin.set_shader_parameter("rough",.74)
+			part.set_surface_override_material(i,skin)
+
+
 func street_car(spot: Vector3, heading: float, index: int) -> void:
 	var car := (STREET_CARS[index % STREET_CARS.size()] as PackedScene).instantiate() as Node3D
 	outside.add_child(car)
@@ -584,17 +636,7 @@ func street_car(spot: Vector3, heading: float, index: int) -> void:
 	car.rotation.y = heading
 	contact(spot+Vector3.UP*.001,3.15,5.75,heading)
 	car.scale = Vector3.ONE * 2.42
-	for surface: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
-		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for i in surface.mesh.get_surface_count():
-			var source := surface.mesh.surface_get_material(i) as StandardMaterial3D
-			if source == null:
-				continue
-			var finish := source.duplicate() as StandardMaterial3D
-			finish.albedo_color *= [Color("#a6a7a5"), Color("#8f9294"), Color("#65625c")][index % 3]
-			finish.roughness = maxf(finish.roughness, .72)
-			finish.metallic = minf(finish.metallic, .25)
-			surface.set_surface_override_material(i, finish)
+	distress_car(car,index)
 
 
 func build_square() -> void:
@@ -602,6 +644,12 @@ func build_square() -> void:
 	var heart := at(Vector2i(20, 14))
 	invisible(heart+Vector3.UP*.28,Vector3(3,.56,3))
 	taken[Vector2i(20,14)] = true
+	relay = prop(self, "vintage_radio_transceiver", heart + Vector3(-2.05, .035, 0), .88, Color("#b5a886"))
+	relay.rotation.y = -PI * .5
+	var speaker := relay.position + Vector3.UP * .2
+	static_noise = emitter(speaker, "radio.wav", -5., 16.)
+	signal_click = emitter(speaker, "knock.wav", 1., 10.)
+	signal_click.max_polyphony = 3
 	for car in [[71.6,51.25,.04,0],[56.7,51.22,-.13,2]]:
 		var parked := Vector3(car[0],RISE+.01,car[1])
 		street_car(parked,PI*.5+car[2],car[3])
@@ -636,11 +684,10 @@ func build_square() -> void:
 		var fan := piece(outside, "exterior_aircon_unit", "exterior_aircon_unit", Vector3(unit[0] * CELL, 2.5, unit[1] * CELL))
 		fan.rotation.y = unit[2]
 	prop(outside, "metal_trash_can", Vector3(9.1 * CELL, .03, 14.68 * CELL), 1.0, Color("#74736e"))
-	# Where you came up. The shutter has come down behind you.
-	var way_out := at(locations.S) + Vector3(0, .03, 1.46)
-	for x in [-.56, .56]:
-		stamp("rollershutter_door", "rollershutter_door", Transform3D(Basis(Vector3.UP, PI), way_out + Vector3(x, 0, 0)), Color("#8a837b"))
-	plate("LARCH STREET  /  SERVICE", way_out + Vector3(0, 2.72, -.12), PI, Color("#a39d88"), Vector2(2.3, .28), 30)
+	var way_out := at(locations.S)+Vector3.BACK*1.6
+	build_passage(way_out+Vector3.BACK*PASSAGE_LENGTH,true)
+	box(outside,way_out+Vector3(0,4.35,.16),Vector3(3.2,3.3,.32),scanned("painted_plaster_wall",Color("#767067"),.45))
+	plate("LARCH STREET  /  SERVICE",way_out+Vector3(0,2.95,-.06),PI,Color("#a39d88"),Vector2(2.3,.28),30)
 	finger_post(Vector3(14.64 * CELL, 0, 18.15 * CELL), PI)
 	finger_post(Vector3(14.8 * CELL, 0, 10.4 * CELL), PI)
 	for cell in [Vector2i(2, 20), Vector2i(23, 2), Vector2i(8, 12), Vector2i(11, 5)]:
@@ -1124,17 +1171,21 @@ func arrive(game: Node) -> void:
 	visitor = game.player
 	game_node = game
 	girl.game = game
-	# The tall one walks the streets. It cannot follow you indoors.
-	game.spawn_creature(Vector2i(4, 8), [Vector2i(2, 9), Vector2i(12, 8), Vector2i(24, 9), Vector2i(20, 18), Vector2i(12, 19), Vector2i(2, 18)] as Array[Vector2i], 4, PI * .5)
-	game.creatures[-1].ground = func(cell: Vector2i) -> bool: return walkable(cell) and not indoors(cell)
+	# Let the player hear the shop bell before the street closes in.
+	# Keep the invulnerable patrol off the central road where it could shield the walker.
+	game.spawn_creature(Vector2i(4, 8), [Vector2i(2, 9), Vector2i(2, 18), Vector2i(8, 19), Vector2i(2, 18)] as Array[Vector2i], 4, PI * .5)
+	game.creatures[-1].ground = func(cell: Vector2i) -> bool: return cell.x < 11 and walkable(cell) and not indoors(cell)
 	game.creatures[-1].active = true
 	game.creatures[-1].show()
-	for patrol in [[2,18,2,10,4],[22,3,22,10,4],[6,9,13,9,2],[22,14,20,18,2],[11,19,4,19,2]]:
+
+
+func wake_street(game: Node) -> void:
+	for patrol in [[22,3,22,10,4],[24,12,20,18,2]]:
 		var start := Vector2i(patrol[0],patrol[1])
 		var path: Array[Vector2i] = [Vector2i(patrol[2],patrol[3]),start]
 		game.spawn_creature(start,path,patrol[4])
 		var hunter: Node3D = game.creatures[-1]
-		hunter.ground = func(cell: Vector2i) -> bool: return walkable(cell) and not indoors(cell)
+		hunter.ground = func(cell: Vector2i) -> bool: return cell.x >= 17 and walkable(cell) and not indoors(cell)
 		hunter.street_doll = patrol[4] == 2
 		if hunter.street_doll:
 			hunter.shell.transform = Transform3D.IDENTITY
@@ -1142,6 +1193,8 @@ func arrive(game: Node) -> void:
 			hunter.animation.speed_scale = 1.0
 		hunter.active = true
 		hunter.show()
+	crossing.encounter(game,Vector3(50.5,0,26.5))
+
 
 
 func greet() -> void:
@@ -1150,16 +1203,46 @@ func greet() -> void:
 
 
 func read(id: String, _game: Node) -> void:
-	if id == "till" and not watcher and watched == 0.0:
-		stand_at_till()
-	if id == "desk" and step == ARRIVED:
+	if id=="triage":
+		crossing.read_register=true
+		_game.story.say([["Two knocks. I answer once. Just like we used to." if crossing.has_keys else objective(), 4.5]])
+	if id == "till" and not receipt:
+		receipt = true
+		if not watcher and watched == 0.0: stand_at_till()
+		static_noise.play()
+		wake_street(_game)
+	if id == "desk": desk_checked = true
+	if id == "manifest" or (id in ["till", "desk"] and step == ARRIVED):
+		_game.story.say([[objective(), 5.]])
+	check_call()
+
+
+func objective() -> String:
+	if crossing.arrived: return crossing.objective()
+	if step == LEAVING: return "Escape through the yard."
+	if step == HUNTED: return "Unlock the back door past the front desk."
+	if step == DARK: return "Find the keys on the cell floor."
+	if step >= RINGING: return "Answer the police phone in the back office."
+	if not receipt: return "Search the till inside the grocery west of the station road."
+	if not relayed: return "Follow the static uphill. Check the west side of the stone fountain."
+	return "Check the duty log at the police front desk."
+
+
+func check_call() -> void:
+	if desk_checked and relayed and step == ARRIVED:
 		step = RINGING
+		game_node.story.say([[objective(), 5.]])
 		hiss.stop()
 		get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
 			if is_inside_tree() and step == RINGING: bell.play())
 
 
 func prompt(game: Node) -> String:
+	if crossing.arrived:
+		return crossing.prompt(game)
+	if not relayed and game.aiming_at(relay):
+		if not receipt: return "Larch Street Grocery is scratched into the casing. Check the till."
+		return "[E]  Tap the radio once" if taps == 2 else "Listen to the radio"
 	if step == LEAVING:
 		return yard.prompt()
 	if step == RINGING and game.aiming_at(payphone):
@@ -1178,6 +1261,15 @@ func door_handle() -> Node3D:
 
 
 func interact(game: Node) -> bool:
+	if crossing.arrived:
+		return crossing.respond(game)
+	if receipt and taps == 2 and not relayed and game.aiming_at(relay):
+		relayed = true
+		static_noise.stop()
+		signal_click.play(.78)
+		game.story.say([["Ines? It’s me.", 2.], ["I can barely hear you. Try the police phone.", 3.4], [objective(), 4.]])
+		check_call()
+		return true
 	if step == LEAVING:
 		return yard.interact()
 	if step == RINGING and game.aiming_at(payphone):
@@ -1201,7 +1293,7 @@ func interact(game: Node) -> bool:
 		step = HUNTED
 		cell_key.hide()
 		emitter(cell_key.position, "keys.wav", 0, 8).play()
-		game.story.say([["Something has come in off the street.", 3.0]])
+		game.story.say([["They’re at the front door. Use the yard door.", 3.0]])
 		game.spawn_creature(Vector2i(13, 7), [Vector2i(13, 5), Vector2i(12, 4), Vector2i(15, 4)] as Array[Vector2i], 0, PI)
 		var walker: Node3D = game.creatures[-1]
 		walker.active = true
@@ -1281,6 +1373,7 @@ func stand_at_till() -> void:
 # The line goes dead and so do the lights. She is no longer in the cell.
 func black_out(_game: Node) -> void:
 	step = DARK
+	_game.story.say([["The cell’s open. Get the yard keys.", 3.2]])
 	for strip_light in inside:
 		strip_light.light.light_energy = 0.0
 		if strip_light.tube:
@@ -1293,8 +1386,28 @@ func black_out(_game: Node) -> void:
 	emitter(cell_gate.position + Vector3.UP, "cell-open.wav", 6, 34).play()
 
 
-func finished(_player: Node3D) -> bool:
-	return yard.state == yard.DONE
+# Introduce the real signal in the square before the imitation at the ward.
+func listen_for_mara(delta: float) -> void:
+	if visitor.position.distance_to(relay.position) > 4.:
+		next_tap = 0.
+		taps = 0
+		return
+	next_tap -= delta
+	if next_tap > 0.: return
+	if taps == 2: taps = 0
+	signal_click.play(.78)
+	taps += 1
+	next_tap = .59 if taps == 1 else 5.
+	game_node.story.say([["[Radio]  " + "Knock.  ".repeat(taps), 2.]])
+
+
+func finished(_player: Node3D, delta := 0.) -> bool:
+	if yard.state == yard.DONE and not crossing.arrived:
+		crossing.cross(game_node)
+	if receipt and not relayed and not crossing.arrived:
+		listen_for_mara(delta)
+	if crossing.arrived: crossing.advance(game_node,delta)
+	return crossing.entered
 
 # Batch small details by surface. Coordinates in a facade bay are relative to its outward normal.
 var scraps := {}
